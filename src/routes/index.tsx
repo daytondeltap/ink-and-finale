@@ -1079,17 +1079,9 @@ function GamePage() {
     });
     pushLog(`INKING MISTAKE! Gained ${ga.name} for this round.`, "good");
     setFlavor({ id: Date.now(), text: "You got lost.", tier: "sick" });
-    sfx.success();
-
-    // Underverse combo trigger — check after state settles
-    setTimeout(() => maybeTriggerUnderverse(), 50);
   }
 
-  function maybeTriggerUnderverse() {
-    // Both surges must have been activated this round AND both abilities owned (incl temp)
-    const ovUsed = usedSurges.includes("overwrite") || true; // ov flag may be stale; use refs below
-    void ovUsed;
-  }
+
 
 
 
