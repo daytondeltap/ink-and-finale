@@ -7,6 +7,8 @@ import joinUs from "@/assets/song-join-us-for-a-bite.mp3.asset.json";
 import playingGod from "@/assets/song-playing-god.mp3.asset.json";
 import overwrite from "@/assets/song-overwrite.mp3.asset.json";
 import sans from "@/assets/song-sans.mp3.asset.json";
+import inkingMistake from "@/assets/song-inking-mistake.mp3.asset.json";
+import tokyovaniaNitro from "@/assets/song-tokyovania-nitro.mp3.asset.json";
 
 type Track = { name: string; url: string };
 
@@ -20,6 +22,9 @@ const PLAYLIST: Track[] = [
 ];
 
 const OVERWRITE_TRACK: Track = { name: "Overwrite", url: overwrite.url };
+const INKING_TRACK: Track = { name: "Inking Mistake", url: inkingMistake.url };
+const NITRO_TRACK: Track = { name: "Tokyovania Nitro", url: tokyovaniaNitro.url };
+const SPECIAL_NAMES = new Set([OVERWRITE_TRACK.name, INKING_TRACK.name, NITRO_TRACK.name]);
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -30,12 +35,21 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
-export function MusicPlayer({ ownsOverwrite }: { ownsOverwrite: boolean }) {
+export function MusicPlayer({
+  ownsOverwrite,
+  inkingTrigger = 0,
+  inkingTrack,
+}: {
+  ownsOverwrite: boolean;
+  inkingTrigger?: number;
+  inkingTrack?: "inking" | "nitro";
+}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const orderRef = useRef<Track[]>(shuffle(PLAYLIST));
   const idxRef = useRef(0);
   const playedOverwriteRef = useRef(false);
   const startedRef = useRef(false);
+  const lastInkingRef = useRef(0);
   const [current, setCurrent] = useState<Track | null>(null);
   const [showLabel, setShowLabel] = useState(false);
   const labelTimer = useRef<number | null>(null);
@@ -88,9 +102,16 @@ export function MusicPlayer({ ownsOverwrite }: { ownsOverwrite: boolean }) {
     playTrack(OVERWRITE_TRACK);
   }, [ownsOverwrite]);
 
+  // Inking Mistake one-shot interruption (50/50 between Inking Mistake / Tokyovania Nitro)
+  useEffect(() => {
+    if (!inkingTrigger || inkingTrigger === lastInkingRef.current) return;
+    lastInkingRef.current = inkingTrigger;
+    if (!startedRef.current) startedRef.current = true;
+    playTrack(inkingTrack === "nitro" ? NITRO_TRACK : INKING_TRACK);
+  }, [inkingTrigger, inkingTrack]);
+
   function handleEnded() {
-    if (current?.name === OVERWRITE_TRACK.name) {
-      // Resume playlist from current index.
+    if (current && SPECIAL_NAMES.has(current.name)) {
       playTrack(orderRef.current[idxRef.current]);
       return;
     }
