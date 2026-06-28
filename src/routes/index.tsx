@@ -1599,7 +1599,7 @@ function GamePage() {
               <p className="font-display text-base text-muted-foreground">No chips yet. Beat a round to shop.</p>
             ) : (
               <div className="grid grid-cols-3 gap-3 md:grid-cols-5">
-                {owned.map(id => {
+                {[...owned, ...tempAbilities.filter(t => !owned.includes(t))].map(id => {
                   const a = ABILITIES.find(x => x.id === id)!;
                   const isSurge = a.kind === "surge";
                   const used = surgeUsed(id);
