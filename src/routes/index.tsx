@@ -1,29 +1,2064 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, X, Zap } from "lucide-react";
+
+import sprayA1 from "@/assets/jsr-spray-1.mp3.asset.json";
+import sprayA2 from "@/assets/jsr-spray-2.mp3.asset.json";
+import sprayA3 from "@/assets/jsr-spray-3.mp3.asset.json";
+import sprayA4 from "@/assets/jsr-spray-4.mp3.asset.json";
+import successA from "@/assets/jsr-success.mp3.asset.json";
+import cancelA from "@/assets/jsr-cancel.mp3.asset.json";
+import overwriteBtnAsset from "@/assets/overwrite-btn.png.asset.json";
+import { MusicPlayer } from "@/components/MusicPlayer";
+
+function ChipFace({ id, name, color }: { id: string; name: string; color: string }) {
+  if (id === "overwrite") {
+    return (
+      <img
+        className="chip-image-bare"
+        src={overwriteBtnAsset.url}
+        alt={name}
+        draggable={false}
+      />
+    );
+  }
+  return (
+    <div className="chip-inner">
+      <div className="chip-name font-pixel text-[8px] leading-tight" style={{ color }}>
+        {name}
+      </div>
+    </div>
+  );
+}
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Your App" },
-      { name: "description", content: "Replace this with a one-sentence description of your app." },
-      { property: "og:title", content: "Your App" },
-      { property: "og:description", content: "Replace this with a one-sentence description of your app." },
+      { title: "JACKPOT LEVERS — Pixel Slot Roguelike" },
+      { name: "description", content: "A Balatro-inspired pixel slot machine roguelike. Pull levers, hit jackpots, buy chips, beat the goal." },
+      { property: "og:title", content: "JACKPOT LEVERS" },
+      { property: "og:description", content: "Pixel slot machine roguelike. Spin, win, upgrade." },
     ],
   }),
-  component: Index,
+  component: GamePage,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+// ---------- Types ----------
+type AbilityId =
+  | "ringer"
+  | "idle"
+  | "winitall"
+  | "ante"
+  | "minceraft"
+  | "invincible"
+  | "determination"
+  | "indiecross"
+  | "ihatethis"
+  | "bite"
+  | "basics"
+  | "hallucination"
+  | "winnerstayson"
+  | "playinggod"
+  | "overwrite"
+  | "quantum";
+
+interface Ability {
+  id: AbilityId;
+  name: string;
+  description: string;
+  quote: string;
+  color: string;
+  kind: "passive" | "surge";
+  rarity?: "mythical";
+  cost?: number;
+}
+
+const ABILITIES: Ability[] = [
+  { id: "ringer",       name: "Ringer Strike Twice", description: "Each jackpot raises your jackpot chance by 5% (this run).", quote: "WOWWOWOWOWO", color: "var(--neon-pink)", kind: "passive" },
+  { id: "idle",         name: "Idle Death Gambler",  description: "After a jackpot, 1 round of protection: losses cut by 50%.", quote: "I use skill to create my LUCK", color: "var(--neon-cyan)", kind: "passive" },
+  { id: "winitall",     name: "Win It All, Lose It All", description: "Jackpots are TRIPLED, but losses are PENTUPLED.", quote: "99% of gamblers quit before they lose", color: "var(--neon-red)", kind: "passive" },
+  { id: "ante",         name: "Up the Ante",         description: "When you lose a spin, get 5% of the wager back as cashback.", quote: "Womp Womp", color: "var(--neon-yellow)", kind: "passive" },
+  { id: "minceraft",    name: "Minceraft",           description: "Pick one number each round; it rolls 15% more often on every reel.", quote: "Try to control your own destiny?", color: "var(--neon-green)", kind: "passive" },
+  { id: "invincible",   name: "Invincible",          description: "1% chance per loss to take no damage at all.", quote: "I'm [TITLE CARD]", color: "var(--neon-purple)", kind: "passive" },
+  { id: "determination",name: "Determination",       description: "If you go broke, revive ONCE with $100.", quote: "Don't Fail Me.", color: "var(--neon-cyan)", kind: "passive" },
+  { id: "indiecross",   name: "Indie Cross",         description: "After a spin, save one reel's number to lock onto the next spin.", quote: "Hey, is that sans-", color: "var(--neon-purple)", kind: "passive" },
+  { id: "ihatethis",    name: "I Hate This Game",    description: "Near miss (two reels matching)? You lose nothing.", quote: "W)IDAOIDPJAPWODIJ", color: "var(--neon-pink)", kind: "passive" },
+  // ---- Surge Abilities (one use per round) ----
+  { id: "bite",          name: "Join Us For A Bite", description: "From any reel, choose one number to Bite — that reel rerolls and the spin re-settles.", quote: "Freddah Fazbah", color: "var(--neon-pink)", kind: "surge" },
+  { id: "basics",        name: "Basics In Behavior", description: "Solve a random math problem (grades 8-12). If correct, all earnings this round are 3x'd and losses are reduced to 1/3.", quote: "Don't eat ### in the halls!!!", color: "var(--neon-green)", kind: "surge" },
+  { id: "hallucination", name: "Hallucination",      description: "Lower the minimum wager from $100 to $10 for the next 1 reel. Usable twice per round.", quote: "Less is more?", color: "var(--neon-purple)", kind: "surge" },
+  // ---- MYTHICAL Passives (50¢, rare) ----
+  { id: "winnerstayson", name: "Winner Stays On",    description: "Each jackpot has a chance to add a reel slot (max +5). Each added slot grants +100% jackpot multiplier. A reel loss wipes all added slots.", quote: "CR7", color: "var(--neon-yellow)", kind: "passive", rarity: "mythical", cost: 50 },
+  { id: "playinggod",    name: "Playing God",        description: "Pick a reel slot AND a number. If that slot lands on that number, gain +1 credit automatically.", quote: "Polyphia", color: "var(--neon-cyan)", kind: "passive", rarity: "mythical", cost: 50 },
+  // ---- MYTHICAL Surges (50¢, rare) ----
+  { id: "overwrite",     name: "Overwrite",          description: "Manipulate the game: shift money ±5%, disable one slot for next spin, or shift the goal ±20%.", quote: "My game, my rules", color: "var(--neon-purple)", kind: "surge", rarity: "mythical", cost: 50 },
+  { id: "quantum",       name: "Quantum Immortality",description: "Simulate 3 outcomes of your next spin and pick one. If ALL outcomes are positive, payout is 4x.", quote: "I exist everywhere, all at once", color: "var(--neon-cyan)", kind: "surge", rarity: "mythical", cost: 50 },
+];
+
+// ---------- Combos ----------
+type ComboId = "invdet" | "creative" | "deadringer" | "upthegame" | "disciplined" | "probablyhigh";
+interface Combo {
+  id: ComboId;
+  name: string;
+  parts: [AbilityId, AbilityId];
+  flavor: string;
+  description: string;
+  surgeCombo?: boolean;
+}
+const COMBOS: Combo[] = [
+  {
+    id: "invdet",
+    name: "Invincible Determination",
+    parts: ["invincible", "determination"],
+    flavor: "INVINCIBLE DETERMINATION!!",
+    description: "Revive with $500 instead of $100.",
+  },
+  {
+    id: "creative",
+    name: "The Creative Mode",
+    parts: ["minceraft", "indiecross"],
+    flavor: "CREATIVE MODE ENGAGED",
+    description: "Jackpot on your Minceraft digit → earnings 2x'd on top of multiplier.",
+  },
+  {
+    id: "deadringer",
+    name: "Dead Ringer",
+    parts: ["determination", "ringer"],
+    flavor: "DEAD RINGER! +1 LIFE",
+    description: "Every jackpot grants +1 extra life (max 3; revive with $100 each).",
+  },
+  {
+    id: "upthegame",
+    name: "Up the GAME",
+    parts: ["ante", "winitall"],
+    flavor: "UP THE GAME!!",
+    description: "On loss: 15% chance to reduce loss by 90%.",
+  },
+  {
+    id: "disciplined",
+    name: "Disciplined",
+    parts: ["ante", "basics"],
+    flavor: "Im SoRrY tEaCh I'm BaD aT mAtH",
+    description: "Basics In Behavior: you get 2 chances to solve your problem instead of 1.",
+    surgeCombo: true,
+  },
+  {
+    id: "probablyhigh",
+    name: "Probably High",
+    parts: ["hallucination", "idle"],
+    flavor: "wait what was I doing again",
+    description: "When a reel loses while Hallucination is active, gain +5% protection (loss reduced).",
+    surgeCombo: true,
+  },
+];
+
+// Special combo overrides (exact reel sequence). Returned mult is paid as wager * mult.
+interface SpecialCombo { mult: number; flavor: string; tier: "sick" | "good" | "ok"; label: string; }
+function specialCombo(final: number[]): SpecialCombo | null {
+  const key = final.join("");
+  if (key === "777") return { mult: 3.0,  flavor: "I JUST HIT THE JACKPOTT", tier: "sick", label: "777" };
+  if (key === "666") return { mult: 1.66, flavor: "Ultrakill??",              tier: "sick", label: "666" };
+  if (key === "670") return { mult: 1.67, flavor: "67 WOOOOO",                tier: "sick", label: "670" };
+  return null;
+}
+
+const MIN_WAGER = 100;
+const HALLUCINATION_MIN_WAGER = 10;
+const STARTING_MONEY = 1000;
+
+// ---------- Bosses ----------
+type BossId =
+  | "devils_gambit"
+  | "last_reel"
+  | "chip_shop"
+  | "deathly_addiction"
+  | "defunct"
+  | "high_roller"
+  | "greedy_house";
+interface Boss {
+  id: BossId;
+  name: string;
+  description: string;
+  color: string;
+}
+const BOSSES: Boss[] = [
+  { id: "devils_gambit",     name: "Devil's Gambit",     description: "Each non-jackpot spin reduces your jackpot chance by 5% (round only).", color: "var(--neon-red)" },
+  { id: "last_reel",         name: "Last Reel",          description: "You get a maximum of 10 spins this round.",                              color: "var(--neon-yellow)" },
+  { id: "chip_shop",         name: "Chip Shop",          description: "You cannot buy any chips this round.",                                   color: "var(--neon-cyan)" },
+  { id: "deathly_addiction", name: "Deathly Addiction",  description: "Minimum wager is $300 this round.",                                      color: "var(--neon-pink)" },
+  { id: "defunct",           name: "Defunct",            description: "One of your abilities is disabled for the round.",                       color: "var(--neon-purple)" },
+  { id: "high_roller",       name: "High Roller",        description: "Losses are increased by 25% this round.",                                color: "var(--neon-red)" },
+  { id: "greedy_house",      name: "Greedy House",       description: "Goal increased by 25% this round.",                                      color: "var(--neon-green)" },
+];
+function bossById(id: BossId): Boss { return BOSSES.find(b => b.id === id)!; }
+
+
+// ---------- Math problems for Basics In Behavior ----------
+interface MathProblem { q: string; a: number; }
+const MATH_PROBLEMS: MathProblem[] = [
+  { q: "Solve for x:   3x + 7 = 22", a: 5 },
+  { q: "Solve for x:   2(x - 4) = 10", a: 9 },
+  { q: "Solve for x:   5x - 12 = 3x + 8", a: 10 },
+  { q: "What is the slope of   y = 4x - 9 ?", a: 4 },
+  { q: "Evaluate:   (-3)^2 + 4 * 2", a: 17 },
+  { q: "Simplify:   sqrt(144) + sqrt(25)", a: 17 },
+  { q: "Factor and solve:   x^2 - 5x + 6 = 0   (smaller root)", a: 2 },
+  { q: "Factor and solve:   x^2 - 5x + 6 = 0   (larger root)", a: 3 },
+  { q: "If f(x) = 2x + 3, what is f(7) ?", a: 17 },
+  { q: "Sum of interior angles of a hexagon (degrees)?", a: 720 },
+  { q: "What is 15% of 240?", a: 36 },
+  { q: "log base 2 of 32 = ?", a: 5 },
+  { q: "Solve:   |2x - 6| = 4   (smaller solution)", a: 1 },
+  { q: "If sin(θ) = 0 and 0 ≤ θ < 360°, smallest θ > 0 (degrees)?", a: 180 },
+  { q: "Derivative of x^3 at x = 2?", a: 12 },
+];
+function pickMathProblem(): MathProblem {
+  return MATH_PROBLEMS[Math.floor(Math.random() * MATH_PROBLEMS.length)];
+}
+
+// ---------- Helpers ----------
+function rng(min: number, max: number) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+function rollWeightedDigit(boostedDigit: number | null, boostPct: number): number {
+  const weights = Array.from({ length: 10 }, (_, i) => (i === boostedDigit ? 1 + boostPct / 100 : 1));
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < 10; i++) {
+    r -= weights[i];
+    if (r <= 0) return i;
+  }
+  return 9;
+}
+
+function fmt(n: number) {
+  return "$" + Math.floor(n).toLocaleString("en-US");
+}
+
+// ---------- Audio ----------
+const SPRAYS = [sprayA1.url, sprayA2.url, sprayA3.url, sprayA4.url];
+
+function useSfx() {
+  const cache = useRef<Map<string, HTMLAudioElement[]>>(new Map());
+  function play(url: string, volume = 0.7) {
+    if (typeof window === "undefined") return;
+    let pool = cache.current.get(url);
+    if (!pool) {
+      pool = Array.from({ length: 4 }, () => {
+        const a = new Audio(url);
+        a.preload = "auto";
+        return a;
+      });
+      cache.current.set(url, pool);
+    }
+    const a = pool.find((x) => x.paused || x.ended) ?? pool[0];
+    try {
+      a.currentTime = 0;
+      a.volume = volume;
+      void a.play().catch(() => {});
+    } catch { /* ignore */ }
+  }
+  return {
+    spray: (n: number) => play(SPRAYS[Math.min(SPRAYS.length - 1, Math.max(0, n))]),
+    success: () => play(successA.url, 0.8),
+    cancel: () => play(cancelA.url, 0.6),
+  };
+}
+
+// ---------- Game phases ----------
+type Phase = "play" | "shop" | "won" | "lost";
+
+interface RoundState {
+  level: number;
+  multiplier: number;
+  roundStartMoney: number;
+  goal: number;
+}
+
+function newRound(level: number, money: number): RoundState {
+  const lo = Math.min(level, 100);
+  const hi = Math.min(level * 5 + 4, 100);
+  const multiplier = rng(lo, hi);
+  return {
+    level,
+    multiplier,
+    roundStartMoney: money,
+    goal: Math.floor(money * (1 + multiplier / 10)),
+  };
+}
+
+const FLAVOR = {
+  sick: ["SICKKK!!", "JACKPOT KING!", "INSANE LUCK", "RINGER DING DING", "WOWWOWOWO", "CHIP COLLECTOR!!"],
+  good: ["NICE!", "CHA-CHING", "JACKPOT!", "PAY UP, HOUSE", "BIG SPIN!", "LUCKY 7s!"],
+  ok:   ["lil bit", "barely!", "okay okay", "scraping by", "we'll take it"],
+  bad:  ["MISS!", "OOF.", "WOMP WOMP", "skill issue", "the house wins", "RIP wallet"],
+  miss: ["BANKRUPTCY INCOMING", "tragic.", "house always wins", "DEAD ON ARRIVAL", "L + ratio"],
+};
+function flavorPick<T>(arr: T[]): T { return arr[Math.floor(Math.random() * arr.length)]; }
+
+// ---------- Combo flyer animation ----------
+interface ComboFlyer {
+  key: number;
+  abilityId: AbilityId;
+  color: string;
+  dx: number;
+  dy: number;
+  delay: number;
+}
+interface ComboFlash {
+  key: number;
+  color: string;
+  delay: number;
+}
+
+function GamePage() {
+  const sfx = useSfx();
+
+  const [money, setMoney] = useState(STARTING_MONEY);
+  const [credits, setCredits] = useState(0);
+  const [wager, setWager] = useState(100);
+  const [reels, setReels] = useState<number[]>([0, 0, 0]);
+  const [spinning, setSpinning] = useState(false);
+  const [phase, setPhase] = useState<Phase>("play");
+  const [round, setRound] = useState<RoundState>({
+    level: 1,
+    multiplier: 4,
+    roundStartMoney: STARTING_MONEY,
+    goal: Math.floor(STARTING_MONEY * (1 + 4 / 10)),
+  });
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    if (!mounted) {
+      setRound(newRound(1, STARTING_MONEY));
+      setMounted(true);
+    }
+  }, [mounted]);
+  const [owned, setOwned] = useState<AbilityId[]>([]);
+  const [shop, setShop] = useState<AbilityId[]>([]);
+  const [selectedShopChip, setSelectedShopChip] = useState<AbilityId | null>(null);
+  const [log, setLog] = useState<{ id: number; text: string; kind: "good" | "bad" | "info" }[]>([
+    { id: 0, text: "Welcome to JACKPOT LEVERS. Min wager $100.", kind: "info" },
+  ]);
+  const [lastJackpot, setLastJackpot] = useState<number | null>(null);
+  const [shake, setShake] = useState(0);
+  const [coinPop, setCoinPop] = useState(0);
+  const [leverPull, setLeverPull] = useState(0);
+  const [floater, setFloater] = useState<{ id: number; amount: number; kind: "good" | "bad" } | null>(null);
+  const [reelStatus, setReelStatus] = useState<("spinning" | "stopping" | "stopped")[]>(["stopped", "stopped", "stopped"]);
+  const [flavor, setFlavor] = useState<{ id: number; text: string; tier: "sick" | "good" | "ok" | "bad" | "miss" } | null>(null);
+
+  // run-scoped modifiers
+  const [jackpotBoost, setJackpotBoost] = useState(0);
+  const [protectedRounds, setProtectedRounds] = useState(0);
+  const [revived, setRevived] = useState(false);
+  const [pickedDigit, setPickedDigit] = useState<number | null>(null);
+  const [savedSlot, setSavedSlot] = useState<{ index: number; value: number } | null>(null);
+  const [indiePicking, setIndiePicking] = useState(false);
+  const [extraLives, setExtraLives] = useState(0);
+
+  // combo UI
+  const [showBook, setShowBook] = useState(false);
+  const [comboFlyers, setComboFlyers] = useState<ComboFlyer[]>([]);
+  const [comboFlashes, setComboFlashes] = useState<ComboFlash[]>([]);
+  const chipRefs = useRef<Map<AbilityId, HTMLDivElement | null>>(new Map());
+
+  // ---- Surge state (reset every round) ----
+  const [usedSurges, setUsedSurges] = useState<AbilityId[]>([]);
+  // Hallucination is a 2-use, single-spin surge (not a once-per-round flag)
+  const [hallucinationUses, setHallucinationUses] = useState(0);
+  // Disciplined combo lets the player retry Basics once
+  const [mathAttemptsLeft, setMathAttemptsLeft] = useState(1);
+  // Persisted across runs: which abilities have ever been bought (for Book of Chems)
+  const [discoveredAbilities, setDiscoveredAbilities] = useState<AbilityId[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem("jl_discovered_abilities");
+      return raw ? (JSON.parse(raw) as AbilityId[]) : [];
+    } catch { return []; }
+  });
+  const [bookTab, setBookTab] = useState<"combos" | "abilities">("combos");
+  const [bitingMode, setBitingMode] = useState(false);
+  const [biteFxReel, setBiteFxReel] = useState<{ id: number; index: number } | null>(null);
+  const [mathBoostActive, setMathBoostActive] = useState(false);
+  const [hallucinationActive, setHallucinationActive] = useState(false);
+  const [mathChallenge, setMathChallenge] = useState<MathProblem | null>(null);
+  const [mathInput, setMathInput] = useState("");
+  const [mathFeedback, setMathFeedback] = useState<string | null>(null);
+
+  // Snapshot of last settled spin so Bite can re-settle a reroll
+  const [lastSpinPreMoney, setLastSpinPreMoney] = useState<number | null>(null);
+  const [lastSpinFinal, setLastSpinFinal] = useState<number[] | null>(null);
+  const [lastSpinWager, setLastSpinWager] = useState<number | null>(null);
+
+  // Boss state (round-scoped)
+  const [activeBosses, setActiveBosses] = useState<BossId[]>([]);
+  const [disabledAbility, setDisabledAbility] = useState<AbilityId | null>(null);
+  const [dgPenalty, setDgPenalty] = useState(0);     // Devil's Gambit jackpot penalty %
+  const [spinsThisRound, setSpinsThisRound] = useState(0);
+  const [showBossBanner, setShowBossBanner] = useState(false);
+
+  // Mythical state
+  const [addedSlots, setAddedSlots] = useState(0);              // Winner Stays On
+  const [pgSlot, setPgSlot] = useState<number | null>(null);    // Playing God slot index
+  const [pgDigit, setPgDigit] = useState<number | null>(null);  // Playing God digit
+  const [disabledSlot, setDisabledSlot] = useState<number | null>(null); // Overwrite: disabled for next spin
+  const [showOverwrite, setShowOverwrite] = useState(false);
+  const [quantumArmed, setQuantumArmed] = useState(false);
+  const [quantumSims, setQuantumSims] = useState<number[][] | null>(null);
+  const reelCount = 3 + addedSlots;
+
+  // ---------- Debug menu (ArrowUp x10 to enable, ArrowDown x10 to disable) ----------
+  const [debugOpen, setDebugOpen] = useState(false);
+  const [debugMoney, setDebugMoney] = useState("");
+  const [debugCredits, setDebugCredits] = useState("");
+  const [debugLevel, setDebugLevel] = useState("");
+  const upSeqRef = useRef(0);
+  const downSeqRef = useRef(0);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.key === "ArrowUp") {
+        upSeqRef.current += 1; downSeqRef.current = 0;
+        if (upSeqRef.current >= 10) { setDebugOpen(true); upSeqRef.current = 0; }
+      } else if (e.key === "ArrowDown") {
+        downSeqRef.current += 1; upSeqRef.current = 0;
+        if (downSeqRef.current >= 10) { setDebugOpen(false); downSeqRef.current = 0; }
+      } else { upSeqRef.current = 0; downSeqRef.current = 0; }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const applyDebug = () => {
+    if (debugMoney !== "") {
+      const v = Math.max(0, Math.floor(Number(debugMoney) || 0));
+      setMoney(v);
+      setRound(r => ({ ...r, roundStartMoney: v }));
+    }
+    if (debugCredits !== "") {
+      setCredits(Math.max(0, Math.floor(Number(debugCredits) || 0)));
+    }
+    if (debugLevel !== "") {
+      const lvl = Math.max(1, Math.floor(Number(debugLevel) || 1));
+      const baseMoney = debugMoney !== "" ? Math.max(0, Math.floor(Number(debugMoney) || 0)) : money;
+      setRound(newRound(lvl, baseMoney));
+    }
+    setDebugMoney(""); setDebugCredits(""); setDebugLevel("");
+  };
+
+  // Keep reels array sized to reelCount
+  useEffect(() => {
+    setReels(r => {
+      if (r.length === reelCount) return r;
+      if (r.length < reelCount) return [...r, ...Array(reelCount - r.length).fill(0)];
+      return r.slice(0, reelCount);
+    });
+    setReelStatus(s => {
+      if (s.length === reelCount) return s;
+      if (s.length < reelCount) return [...s, ...Array(reelCount - s.length).fill("stopped") as ("spinning"|"stopping"|"stopped")[]];
+      return s.slice(0, reelCount);
+    });
+  }, [reelCount]);
+
+
+  const has = (id: AbilityId) => owned.includes(id) && disabledAbility !== id;
+  const hasCombo = (c: Combo) => has(c.parts[0]) && has(c.parts[1]);
+  const surgeUsed = (id: AbilityId) => {
+    if (id === "hallucination") return hallucinationUses >= 2;
+    return usedSurges.includes(id);
+  };
+  const bossActive = (id: BossId) => activeBosses.includes(id);
+  const baseMinWager = bossActive("deathly_addiction") ? 300 : MIN_WAGER;
+  const effMinWager = hallucinationActive ? Math.min(HALLUCINATION_MIN_WAGER, baseMinWager) : baseMinWager;
+  const spinsLeft = bossActive("last_reel") ? Math.max(0, 10 - spinsThisRound) : Infinity;
+
+  const baseJackpotChance = round.level === 1 ? 0.2 : 0.1;
+
+  const progressBonus = useMemo(() => {
+    const start = round.roundStartMoney;
+    const goalDelta = Math.max(1, round.goal - start);
+    const pct = Math.max(0, Math.min(1, (money - start) / goalDelta));
+    return 0.08 * (1 - pct);
+  }, [money, round]);
+
+  const riskBonus = useMemo(() => {
+    if (money <= 0) return 0;
+    const share = Math.min(1, wager / money);
+    return 0.05 * share;
+  }, [wager, money]);
+
+  const effJackpotChance = Math.max(
+    0.01,
+    Math.min(
+      0.85,
+      baseJackpotChance + jackpotBoost / 100 + progressBonus + riskBonus - dgPenalty / 100,
+    ),
+  );
+
+
+  function pushLog(text: string, kind: "good" | "bad" | "info" = "info") {
+    setLog((l) => [{ id: Date.now() + Math.random(), text, kind }, ...l].slice(0, 8));
+  }
+
+  function rollShop() {
+    const shuffle = <T,>(arr: T[]) => {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+    const surges = shuffle(ABILITIES.filter(a => a.kind === "surge" && a.rarity !== "mythical").map(a => a.id));
+    const passives = shuffle(ABILITIES.filter(a => a.kind === "passive" && a.rarity !== "mythical").map(a => a.id));
+    const mythicals = shuffle(ABILITIES.filter(a => a.rarity === "mythical").map(a => a.id));
+    const guaranteedSurge = surges[0];
+    let rest = shuffle([...surges.slice(1), ...passives]).slice(0, 4);
+    // 18% chance a mythical chip appears in the rotation, replacing one regular slot.
+    if (mythicals.length > 0 && Math.random() < 0.18) {
+      rest[Math.floor(Math.random() * rest.length)] = mythicals[0];
+    }
+    setShop(shuffle([guaranteedSurge, ...rest]));
+  }
+
+  function refreshShop() {
+    if (credits < 2) return;
+    setCredits(c => c - 2);
+    setSelectedShopChip(null);
+    rollShop();
+  }
+
+  function buyAbility(id: AbilityId) {
+    if (bossActive("chip_shop")) { pushLog("CHIP SHOP boss: cannot buy chips this round.", "bad"); return; }
+    const ab = ABILITIES.find(a => a.id === id)!;
+    const cost = ab.cost ?? 3;
+    if (credits < cost) { pushLog(`Need ${cost} credits to buy a chip.`, "bad"); return; }
+    if (has(id)) { pushLog("Already owned.", "bad"); return; }
+    setCredits(c => c - cost);
+    setOwned(o => [...o, id]);
+    setDiscoveredAbilities(d => {
+      if (d.includes(id)) return d;
+      const next = [...d, id];
+      try { window.localStorage.setItem("jl_discovered_abilities", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+    setShop(s => s.filter(x => x !== id));
+    setSelectedShopChip(null);
+    pushLog(`Bought ${ab.name}!`, "good");
+  }
+
+  function rollBossesFor(level: number): BossId[] {
+    if (level < 5 || level % 5 !== 0) return [];
+    const count = level >= 20 ? 2 : 1;
+    const pool = [...BOSSES.map(b => b.id)];
+    // Shuffle
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, count);
+  }
+
+  function nextRound() {
+    const nextLevel = round.level + 1;
+    const bosses = rollBossesFor(nextLevel);
+    let nr = newRound(nextLevel, money);
+    if (bosses.includes("greedy_house")) {
+      nr = { ...nr, goal: Math.floor(nr.goal * 1.25) };
+    }
+    setRound(nr);
+    setActiveBosses(bosses);
+    setSpinsThisRound(0);
+    setDgPenalty(0);
+    // Defunct: pick a random owned ability to disable for the round
+    if (bosses.includes("defunct") && owned.length > 0) {
+      const pick = owned[Math.floor(Math.random() * owned.length)];
+      setDisabledAbility(pick);
+    } else {
+      setDisabledAbility(null);
+    }
+    setPickedDigit(null);
+    if (protectedRounds > 0) setProtectedRounds(p => Math.max(0, p - 1));
+    // Refresh surge slots and clear per-round surge effects.
+    setUsedSurges([]);
+    setBitingMode(false);
+    setMathBoostActive(false);
+    setHallucinationActive(false);
+    setHallucinationUses(0);
+    setMathAttemptsLeft(1);
+    setMathChallenge(null);
+    setMathInput("");
+    setMathFeedback(null);
+    setLastSpinPreMoney(null);
+    setLastSpinFinal(null);
+    setLastSpinWager(null);
+    setDisabledSlot(null);
+    setQuantumArmed(false);
+    setQuantumSims(null);
+    setPhase("play");
+
+    if (bosses.length > 0) {
+      setShowBossBanner(true);
+      pushLog(`★ BOSS ROUND ${nextLevel}: ${bosses.map(b => bossById(b).name).join(" + ")}`, "bad");
+    } else {
+      pushLog(`Round ${nextLevel} begins. Goal: ${fmt(nr.goal)}+`, "info");
+    }
+  }
+
+
+  // ----- Trigger a combo: chips fly to center, sprays play, then success + flavor -----
+  function triggerCombo(combo: Combo) {
+    const cx = window.innerWidth / 2;
+    const cy = window.innerHeight / 2;
+    // Each chip plays fully, then the next starts. Bigger and slower for max dopamine.
+    const PER_CHIP_MS = 1400;
+    // When each chip is roughly at peak/center, ~45% of duration in
+    const LANDING_MS = Math.round(PER_CHIP_MS * 0.45);
+
+    const flyers: ComboFlyer[] = combo.parts.map((aid, idx) => {
+      const a = ABILITIES.find(x => x.id === aid)!;
+      const el = chipRefs.current.get(aid);
+      let dx = 0, dy = 0;
+      if (el) {
+        const r = el.getBoundingClientRect();
+        dx = r.left + r.width / 2 - cx;
+        dy = r.top + r.height / 2 - cy;
+      } else {
+        dx = (idx === 0 ? -200 : 200);
+        dy = 250;
+      }
+      return {
+        key: Date.now() + idx + Math.random(),
+        abilityId: aid,
+        color: a.color,
+        dx,
+        dy,
+        delay: idx * PER_CHIP_MS,
+      };
+    });
+    setComboFlyers((prev) => [...prev, ...flyers]);
+
+    // Per chip: spray on takeoff, screen flash on landing
+    flyers.forEach((f, i) => {
+      setTimeout(() => sfx.spray(i), f.delay);
+      const flash: ComboFlash = { key: f.key + 1, color: f.color, delay: f.delay + LANDING_MS };
+      setTimeout(() => {
+        setComboFlashes((prev) => [...prev, flash]);
+        setTimeout(() => {
+          setComboFlashes((prev) => prev.filter(x => x.key !== flash.key));
+        }, 500);
+      }, flash.delay);
+    });
+
+    // After every chip has fully played, show flavor + success
+    const finaleAt = flyers.length * PER_CHIP_MS;
+    setTimeout(() => {
+      sfx.success();
+      setFlavor({ id: Date.now() + Math.random(), text: combo.flavor, tier: "sick" });
+    }, finaleAt);
+
+    setTimeout(() => {
+      setComboFlyers((prev) => prev.filter((f) => !flyers.some((x) => x.key === f.key)));
+    }, finaleAt + 600);
+
+    pushLog(`COMBO: ${combo.name} — ${combo.flavor}`, "good");
+  }
+
+  // ----- Spin generation helpers -----
+  function genFinal(): number[] {
+    const isJackpot = Math.random() < effJackpotChance;
+    const isSpecial670 = !isJackpot && reelCount === 3 && Math.random() < 0.06;
+    let final: number[];
+    if (isJackpot) {
+      const n = pickedDigit !== null && Math.random() < 0.15 ? pickedDigit : rng(0, 9);
+      final = Array(reelCount).fill(n);
+    } else if (isSpecial670) {
+      final = [6, 7, 0];
+    } else {
+      do {
+        final = Array.from({ length: reelCount }, () => rollWeightedDigit(pickedDigit, 15));
+      } while (final.every(v => v === final[0]));
+    }
+    if (savedSlot && savedSlot.index < reelCount) final[savedSlot.index] = savedSlot.value;
+    return final;
+  }
+
+  function isPositiveOutcome(final: number[]): boolean {
+    const activeIdx = final.map((_, i) => i).filter(i => i !== disabledSlot);
+    const active = activeIdx.map(i => final[i]);
+    const allSame = active.length >= 2 && active.every(v => v === active[0]);
+    const sp = (reelCount === 3 && disabledSlot === null) ? specialCombo(final) : null;
+    return allSame || !!sp;
+  }
+
+  function spin() {
+    if (spinning) return;
+    if (wager < effMinWager) { pushLog(`Min wager is ${fmt(effMinWager)}.`, "bad"); return; }
+    if (wager > money) { pushLog("Not enough money.", "bad"); return; }
+    if (indiePicking) { pushLog("Pick a reel to save first (Indie Cross).", "bad"); return; }
+    if (bitingMode) { pushLog("Finish your Bite first — pick a reel.", "bad"); return; }
+    if (bossActive("last_reel") && spinsThisRound >= 10) { pushLog("LAST REEL: out of spins this round.", "bad"); return; }
+
+    // Quantum Immortality intercepts the spin: present 3 outcomes to choose from.
+    if (quantumArmed) {
+      const sims = [genFinal(), genFinal(), genFinal()];
+      setQuantumSims(sims);
+      return;
+    }
+
+    setSpinning(true);
+    setSpinsThisRound(n => n + 1);
+    setLastJackpot(null);
+
+    const final = genFinal();
+    if (savedSlot) setSavedSlot(null);
+
+    runReelAnimation(final, () => settleSpin(final));
+  }
+
+  function runReelAnimation(final: number[], onDone: () => void, quantumMult = 1) {
+    setLeverPull(n => n + 1);
+    setReelStatus(Array(reelCount).fill("spinning") as ("spinning"|"stopping"|"stopped")[]);
+
+    let ticks = 0;
+    const maxTicks = 12 + reelCount * 4;
+    const reelStop = Array.from({ length: reelCount }, (_, i) => maxTicks - (reelCount - 1 - i) * 5);
+    const stopFired = Array(reelCount).fill(false);
+    const iv = setInterval(() => {
+      ticks++;
+      setReels((cur) => cur.map((c, i) => (i >= reelCount ? c : (ticks >= reelStop[i] ? final[i] : rng(0, 9)))));
+      setReelStatus((cur) =>
+        cur.map((s, i) => {
+          if (i >= reelCount) return s;
+          if (ticks >= reelStop[i]) return "stopped";
+          if (ticks >= reelStop[i] - 3) return "stopping";
+          return "spinning";
+        }) as ("spinning" | "stopping" | "stopped")[]
+      );
+      for (let i = 0; i < reelCount; i++) {
+        if (!stopFired[i] && ticks >= reelStop[i]) {
+          stopFired[i] = true;
+          if (i > 0) {
+            const slice = final.slice(0, i + 1);
+            if (slice.every(v => v === slice[0])) sfx.spray(Math.min(i - 1, 3));
+          }
+        }
+      }
+      if (ticks >= maxTicks) {
+        clearInterval(iv);
+        setReels(final);
+        setReelStatus(Array(reelCount).fill("stopped") as ("spinning"|"stopping"|"stopped")[]);
+        // pass quantumMult through global by stashing in a setter handled in settleSpin via opts
+        if (quantumMult !== 1) {
+          settleSpin(final, { quantumMult });
+        } else {
+          onDone();
+        }
+        setSpinning(false);
+      }
+    }, 70);
+  }
+
+
+  function settleSpin(final: number[], opts?: { overrideMoney?: number; skipStacks?: boolean; isBite?: boolean; quantumMult?: number }) {
+    const baseMoney = opts?.overrideMoney ?? money;
+    const skipStacks = !!opts?.skipStacks;
+    const qMult = opts?.quantumMult ?? 1;
+    let newMoney = baseMoney - wager;
+    let delta = 0;
+
+    // Active reels (excluding the slot disabled by Overwrite for this spin)
+    const activeIdx = final.map((_, i) => i).filter(i => i !== disabledSlot);
+    const activeVals = activeIdx.map(i => final[i]);
+    const special = (final.length === 3 && disabledSlot === null) ? specialCombo(final) : null;
+    const threeOfAKind = !special && activeVals.length >= 2 && activeVals.every(v => v === activeVals[0]);
+    const nearMiss = !threeOfAKind && !special && activeVals.length >= 2 && (() => {
+      const counts: Record<number, number> = {};
+      for (const v of activeVals) counts[v] = (counts[v] ?? 0) + 1;
+      return Object.values(counts).some(c => c >= 2);
+    })();
+
+    // Winner Stays On boost: each added slot grants +100% on the bonus part of the jackpot multiplier.
+    const wsoBoost = 1 + addedSlots;
+
+
+    const comboInvDet     = COMBOS.find(c => c.id === "invdet")!;
+    const comboCreative   = COMBOS.find(c => c.id === "creative")!;
+    const comboDeadRinger = COMBOS.find(c => c.id === "deadringer")!;
+    const comboUpTheGame  = COMBOS.find(c => c.id === "upthegame")!;
+
+    if (special) {
+      let mult = 1 + (special.mult - 1) * wsoBoost;
+      if (has("winitall")) mult = 1 + (mult - 1) * 3;
+      mult *= qMult;
+
+      newMoney = baseMoney + wager * mult;
+      // Creative Mode: if the special's first digit equals picked digit
+      if (hasCombo(comboCreative) && pickedDigit !== null && parseInt(special.label[0], 10) === pickedDigit) {
+        newMoney = baseMoney + wager * mult * 2;
+        triggerCombo(comboCreative);
+      }
+      // Basics In Behavior: triple earnings if math boost is active
+      if (mathBoostActive) {
+        newMoney = baseMoney + (newMoney - baseMoney) * 3;
+      }
+      delta = newMoney - baseMoney;
+      if (!skipStacks) {
+        if (has("ringer")) setJackpotBoost(b => Math.min(50, b + 5));
+        if (has("idle")) setProtectedRounds(2);
+        if (hasCombo(comboDeadRinger)) {
+          setExtraLives(x => Math.min(3, x + 1));
+          triggerCombo(comboDeadRinger);
+        }
+      }
+      setLastJackpot(parseInt(special.label[0], 10));
+      setCoinPop(n => n + 1);
+      sfx.success();
+      setFloater({ id: Date.now(), amount: delta, kind: "good" });
+      setFlavor({ id: Date.now(), text: special.flavor, tier: special.tier });
+      pushLog(`${special.label}! ${special.flavor} +${fmt(wager * mult)}`, "good");
+      setTimeout(() => setLastJackpot(null), 1500);
+    } else if (threeOfAKind) {
+      const j = activeVals[0];
+      let mult = 1 + (j / 100) * wsoBoost;
+      if (has("winitall")) mult = 1 + (j / 100) * 3 * wsoBoost;
+      mult *= qMult;
+      newMoney = baseMoney + wager * mult;
+      // Creative Mode: jackpot on picked digit → 2x earnings
+      if (hasCombo(comboCreative) && pickedDigit !== null && j === pickedDigit) {
+        newMoney = baseMoney + wager * mult * 2;
+        triggerCombo(comboCreative);
+      }
+      if (mathBoostActive) {
+        newMoney = baseMoney + (newMoney - baseMoney) * 3;
+      }
+      delta = newMoney - baseMoney;
+      if (!skipStacks) {
+        if (has("ringer")) setJackpotBoost(b => Math.min(50, b + 5));
+        if (has("idle")) setProtectedRounds(2);
+        if (hasCombo(comboDeadRinger)) {
+          setExtraLives(x => Math.min(3, x + 1));
+          triggerCombo(comboDeadRinger);
+        }
+        // Winner Stays On: 35% chance to add a reel slot (max +5)
+        if (has("winnerstayson") && addedSlots < 5 && Math.random() < 0.35) {
+          setAddedSlots(s => Math.min(5, s + 1));
+          pushLog(`WINNER STAYS ON! +1 reel slot (${addedSlots + 1}/5).`, "good");
+        }
+      }
+      setLastJackpot(j);
+      setCoinPop(n => n + 1);
+      sfx.success();
+      setFloater({ id: Date.now(), amount: delta, kind: "good" });
+      const tier = j >= 7 ? "sick" : j >= 4 ? "good" : "ok";
+      setFlavor({ id: Date.now(), text: flavorPick(FLAVOR[tier]), tier });
+      pushLog(`JACKPOT ${activeVals.map(()=>j).join("")}! +${fmt(wager * mult)}`, "good");
+      setTimeout(() => setLastJackpot(null), 1500);
+
+    } else {
+      let totalLoss = wager * 1.5;
+      if (has("winitall")) totalLoss = wager * 5;
+      if (nearMiss && has("ihatethis")) {
+        totalLoss = 0;
+        pushLog("I HATE THIS GAME! Near miss negated.", "good");
+        setFlavor({ id: Date.now(), text: "W)IDAOIDPJAPWODIJ", tier: "good" });
+      } else {
+        if (has("invincible") && Math.random() < 0.01) {
+          totalLoss = 0;
+          pushLog("INVINCIBLE! No loss.", "good");
+        }
+        if (protectedRounds > 0) totalLoss *= 0.5;
+        if (has("ante")) totalLoss -= totalLoss * 0.05;
+        // Up the GAME: 15% chance to cut loss by 90%
+        if (totalLoss > 0 && hasCombo(comboUpTheGame) && Math.random() < 0.15) {
+          totalLoss *= 0.1;
+          triggerCombo(comboUpTheGame);
+        }
+        // Basics In Behavior: divide losses by 3 if math boost active
+        if (mathBoostActive) totalLoss /= 3;
+        // Probably High combo: +5% protection when Hallucination is active
+        if (totalLoss > 0 && hallucinationActive && hasCombo(COMBOS.find(c => c.id === "probablyhigh")!)) {
+          totalLoss *= 0.95;
+          pushLog("PROBABLY HIGH! +5% protection.", "good");
+        }
+      }
+
+      // High Roller boss: losses +25%
+      if (totalLoss > 0 && bossActive("high_roller")) totalLoss *= 1.25;
+      // Devil's Gambit: every non-jackpot adds +5% jackpot-chance penalty (round only)
+      if (bossActive("devils_gambit") && !skipStacks) {
+        setDgPenalty(p => p + 5);
+        pushLog("DEVIL'S GAMBIT: jackpot chance -5% for this round.", "bad");
+      }
+
+      newMoney = baseMoney - totalLoss;
+      delta = -totalLoss;
+      if (totalLoss > 0) setShake(n => n + 1);
+      // Winner Stays On: any reel loss wipes added slots
+      if (totalLoss > 0 && addedSlots > 0 && !skipStacks) {
+        setAddedSlots(0);
+        pushLog("WINNER STAYS ON broken — added slots lost.", "bad");
+      }
+      setFloater({ id: Date.now(), amount: delta, kind: totalLoss > 0 ? "bad" : "good" });
+      const willBankrupt = newMoney < effMinWager;
+      if (totalLoss > 0) {
+        sfx.cancel();
+        setFlavor({ id: Date.now(), text: flavorPick(willBankrupt ? FLAVOR.miss : FLAVOR.bad), tier: willBankrupt ? "miss" : "bad" });
+      }
+      pushLog(`${nearMiss ? "Near miss" : "Lost"}. ${totalLoss > 0 ? `-${fmt(totalLoss)}` : "no loss"} (${final.join(" ")})`, totalLoss > 0 ? "bad" : "info");
+    }
+
+    // Playing God: free credit when chosen slot matches chosen digit
+    if (has("playinggod") && pgSlot !== null && pgDigit !== null && pgSlot < final.length && final[pgSlot] === pgDigit) {
+      setCredits(c => c + 1);
+      pushLog(`PLAYING GOD! Slot ${pgSlot + 1} = ${pgDigit}. +1 credit.`, "good");
+    }
+
+
+
+
+    if (has("indiecross") && !skipStacks) {
+      setIndiePicking(true);
+    }
+
+    if (newMoney < effMinWager) {
+      const reviveAmt = hasCombo(comboInvDet) ? 500 : 100;
+      if (extraLives > 0) {
+        setExtraLives(x => x - 1);
+        newMoney = reviveAmt;
+        if (hasCombo(comboInvDet)) triggerCombo(comboInvDet);
+        pushLog(`EXTRA LIFE! Revived with ${fmt(reviveAmt)}. (${extraLives - 1} left)`, "good");
+      } else if (has("determination") && !revived) {
+        setRevived(true);
+        newMoney = reviveAmt;
+        if (hasCombo(comboInvDet)) triggerCombo(comboInvDet);
+        pushLog(`DETERMINATION! Revived with ${fmt(reviveAmt)}.`, "good");
+      } else {
+        setMoney(Math.max(0, newMoney));
+        pushLog(`Below ${fmt(effMinWager)} — can't afford another spin.`, "bad");
+        setPhase("lost");
+        return;
+      }
+    }
+
+    setMoney(newMoney);
+
+    // Hallucination only lasts for one spin
+    if (hallucinationActive) setHallucinationActive(false);
+    // Overwrite disabled slot only lasts one spin
+    if (disabledSlot !== null && !opts?.isBite) setDisabledSlot(null);
+    // Quantum consumed
+    if (qMult > 1 || quantumArmed) setQuantumArmed(false);
+
+
+    // Snapshot so Bite can re-settle
+    setLastSpinPreMoney(baseMoney);
+    setLastSpinFinal(final);
+    setLastSpinWager(wager);
+
+    if (newMoney >= round.goal) {
+      const over = Math.max(0, newMoney - round.goal);
+      const gained = 5 + Math.floor(over / 100);
+      setCredits(c => c + gained);
+      pushLog(`GOAL HIT! +${gained} credits`, "good");
+      rollShop();
+      setTimeout(() => setPhase("shop"), 600);
+    } else if (bossActive("last_reel") && spinsThisRound + 1 >= 10 && !opts?.isBite) {
+      // Used the final allowed spin without hitting goal — boss wins.
+      pushLog("LAST REEL: out of spins. The house wins.", "bad");
+      setPhase("lost");
+    }
+  }
+
+
+  // ----- Surge activation -----
+  function activateSurge(id: AbilityId) {
+    if (!has(id) || surgeUsed(id) || spinning || phase !== "play") return;
+    if (id === "bite") {
+      if (!lastSpinFinal || lastSpinPreMoney === null) {
+        pushLog("Bite needs a spin first.", "bad");
+        return;
+      }
+      setBitingMode(true);
+      pushLog("BITE armed — pick a reel to chomp.", "info");
+      return;
+    }
+    if (id === "basics") {
+      const comboDisc = COMBOS.find(c => c.id === "disciplined")!;
+      setMathAttemptsLeft(hasCombo(comboDisc) ? 2 : 1);
+      setMathChallenge(pickMathProblem());
+      setMathInput("");
+      setMathFeedback(null);
+      return;
+    }
+    if (id === "hallucination") {
+      if (hallucinationUses >= 2) return;
+      setHallucinationActive(true);
+      setHallucinationUses(u => u + 1);
+      const remaining = 2 - (hallucinationUses + 1);
+      pushLog(`HALLUCINATION! Min wager $10 for next reel. (${remaining} use${remaining === 1 ? "" : "s"} left this round)`, "good");
+      setFlavor({ id: Date.now(), text: "Less is more?", tier: "good" });
+      sfx.success();
+      return;
+    }
+    if (id === "overwrite") {
+
+      setShowOverwrite(true);
+      return;
+    }
+    if (id === "quantum") {
+      setQuantumArmed(true);
+      setUsedSurges(u => [...u, "quantum"]);
+      pushLog("QUANTUM IMMORTALITY armed — your next pull shows 3 timelines.", "good");
+      setFlavor({ id: Date.now(), text: "I exist everywhere, all at once", tier: "sick" });
+      sfx.success();
+      return;
+    }
+  }
+
+  // Overwrite actions (each consumes the surge)
+  function overwriteMoney(deltaPct: number) {
+    const change = Math.floor(money * (deltaPct / 100));
+    setMoney(m => Math.max(0, m + change));
+    setUsedSurges(u => [...u, "overwrite"]);
+    setShowOverwrite(false);
+    pushLog(`OVERWRITE: money ${change >= 0 ? "+" : ""}${fmt(change)}.`, change >= 0 ? "good" : "bad");
+    sfx.success();
+  }
+  function overwriteGoal(deltaPct: number) {
+    setRound(r => ({ ...r, goal: Math.max(1, Math.floor(r.goal * (1 + deltaPct / 100))) }));
+    setUsedSurges(u => [...u, "overwrite"]);
+    setShowOverwrite(false);
+    pushLog(`OVERWRITE: goal ${deltaPct >= 0 ? "+" : ""}${deltaPct}%.`, deltaPct < 0 ? "good" : "bad");
+    sfx.success();
+  }
+  function overwriteDisableSlot(idx: number) {
+    setDisabledSlot(idx);
+    setUsedSurges(u => [...u, "overwrite"]);
+    setShowOverwrite(false);
+    pushLog(`OVERWRITE: slot ${idx + 1} disabled for next spin.`, "good");
+    sfx.success();
+  }
+
+  // Quantum: player picks an outcome from the 3 simulations
+  function quantumPick(idx: number) {
+    if (!quantumSims) return;
+    const chosen = quantumSims[idx];
+    const allPositive = quantumSims.every(isPositiveOutcome);
+    const qMult = allPositive ? 4 : 1;
+    setQuantumSims(null);
+    setSpinning(true);
+    setSpinsThisRound(n => n + 1);
+    setLastJackpot(null);
+    if (savedSlot) setSavedSlot(null);
+    if (allPositive) pushLog("QUANTUM 4x! All timelines positive.", "good");
+    runReelAnimation(chosen, () => settleSpin(chosen, { quantumMult: qMult }), qMult);
+  }
+
+
+  function submitMath() {
+    if (!mathChallenge) return;
+    const v = Number(mathInput.trim());
+    if (!Number.isFinite(v)) { setMathFeedback("Enter a number."); return; }
+    if (v === mathChallenge.a) {
+      setMathBoostActive(true);
+      setUsedSurges(u => [...u, "basics"]);
+      setMathChallenge(null);
+      setMathAttemptsLeft(1);
+      pushLog("BASICS! 3x earnings / loss ÷3 this round.", "good");
+      setFlavor({ id: Date.now(), text: "Don't eat ### in the halls!!!", tier: "sick" });
+      sfx.success();
+    } else {
+      const left = mathAttemptsLeft - 1;
+      if (left > 0) {
+        // Disciplined combo: give one retry with a fresh problem
+        setMathAttemptsLeft(left);
+        setMathFeedback(`Wrong! DISCIPLINED gives you 1 more chance. Try this:`);
+        setMathInput("");
+        setMathChallenge(pickMathProblem());
+        sfx.cancel();
+        pushLog("DISCIPLINED! Second chance granted.", "info");
+      } else {
+        setMathFeedback(`Wrong. (Correct: ${mathChallenge.a})`);
+        setUsedSurges(u => [...u, "basics"]);
+        setMathChallenge(null);
+        setMathAttemptsLeft(1);
+        sfx.cancel();
+        pushLog("Basics failed — no boost.", "bad");
+      }
+    }
+  }
+
+  function biteReel(index: number) {
+    if (!bitingMode || !lastSpinFinal || lastSpinPreMoney === null) return;
+    const cur = lastSpinFinal[index];
+    let next = cur;
+    // Force a different digit so the chomp is visible
+    while (next === cur) next = rng(0, 9);
+    const newFinal = [...lastSpinFinal];
+    newFinal[index] = next;
+
+    setBitingMode(false);
+    setUsedSurges(u => [...u, "bite"]);
+    setBiteFxReel({ id: Date.now(), index });
+    setReels(newFinal);
+    sfx.spray(2);
+    pushLog(`BITE! Reel ${index + 1}: ${cur} → ${next}`, "good");
+
+    // Re-settle using the pre-spin snapshot so the new outcome replaces the old.
+    settleSpin(newFinal, { overrideMoney: lastSpinPreMoney, skipStacks: true, isBite: true });
+    setTimeout(() => setBiteFxReel(null), 800);
+  }
+
+  useEffect(() => {
+    if (wager > money) setWager(Math.max(effMinWager, Math.floor(money)));
+  }, [money]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const progressPct = useMemo(() => {
+    const start = round.roundStartMoney;
+    const goalDelta = round.goal - start;
+    if (goalDelta <= 0) return 100;
+    return Math.max(0, Math.min(100, ((money - start) / goalDelta) * 100));
+  }, [money, round]);
+
+  function resetRun() {
+    setMoney(STARTING_MONEY);
+    setCredits(0);
+    setWager(MIN_WAGER);
+    setReels([0, 0, 0]);
+    setSpinning(false);
+    setPhase("play");
+    setRound(newRound(1, STARTING_MONEY));
+    setOwned([]);
+    setShop([]);
+    setJackpotBoost(0);
+    setProtectedRounds(0);
+    setRevived(false);
+    setPickedDigit(null);
+    setSavedSlot(null);
+    setIndiePicking(false);
+    setExtraLives(0);
+    setUsedSurges([]);
+    setBitingMode(false);
+    setMathBoostActive(false);
+    setHallucinationActive(false);
+    setHallucinationUses(0);
+    setMathAttemptsLeft(1);
+    setMathChallenge(null);
+    setMathInput("");
+    setMathFeedback(null);
+    setLastSpinPreMoney(null);
+    setLastSpinFinal(null);
+    setLastSpinWager(null);
+    setActiveBosses([]);
+    setDisabledAbility(null);
+    setDgPenalty(0);
+    setSpinsThisRound(0);
+    setShowBossBanner(false);
+    setAddedSlots(0);
+    setPgSlot(null);
+    setPgDigit(null);
+    setDisabledSlot(null);
+    setShowOverwrite(false);
+    setQuantumArmed(false);
+    setQuantumSims(null);
+    setLog([{ id: Date.now(), text: "New run. Pull the lever.", kind: "info" }]);
+
+
+
+  }
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="min-h-screen w-full px-4 py-6 md:px-8">
+      <MusicPlayer ownsOverwrite={owned.includes("overwrite")} />
+      {/* Top bar */}
+      <header className="mx-auto mb-6 flex max-w-6xl flex-col items-center gap-2 text-center">
+        <div className="marquee-lights h-2 w-48" />
+        <h1 className="text-2xl md:text-4xl neon-text-yellow tracking-widest">JACKPOT LEVERS</h1>
+        <p className="font-display text-lg text-muted-foreground">A pixel slot machine roguelike</p>
+        <div className="marquee-lights h-2 w-48" />
+      </header>
+
+      {/* Book of Chems — fixed top-right */}
+      <button
+        onClick={() => setShowBook(true)}
+        className="pixel-btn fixed right-4 top-4 z-40 flex items-center gap-2 px-3 py-2 text-xs"
+        aria-label="Open Book of Chems"
+      >
+        <BookOpen size={16} />
+        <span className="hidden sm:inline">CHEMS</span>
+      </button>
+
+      <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[1fr_320px]">
+        <section className="space-y-4">
+          <div className="pixel-panel rounded-md p-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+              <Stat label="Money" value={fmt(money)} klass="neon-text-green" bumpKey={coinPop} />
+              <Stat label="Wager" value={fmt(wager)} klass="neon-text-yellow" />
+              <Stat label="Goal" value={fmt(round.goal)} klass="neon-text-pink" />
+              <Stat label="Round" value={`${round.level}${activeBosses.length ? " ★BOSS" : ""}  (x${round.multiplier})`} klass={activeBosses.length ? "neon-text-red" : "neon-text-cyan"} />
+              <Stat label="Credits" value={String(credits)} klass="neon-text-yellow" />
+              <Stat label="Lives" value={`${extraLives}/3${has("determination") && !revived ? "+D" : ""}`} klass="neon-text-purple" />
+            </div>
+            <div className="mt-3">
+              <div className="font-display text-sm text-muted-foreground">Progress to goal</div>
+              <div className="mt-1 h-4 w-full overflow-hidden border-4 border-border bg-secondary">
+                <div
+                  className="progress-fill h-full transition-[width] duration-300 ease-out"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            </div>
+            {activeBosses.length > 0 && (
+              <div className="mt-3 rounded-sm border-4 p-3" style={{ borderColor: "var(--neon-red)", background: "color-mix(in srgb, var(--neon-red) 12%, var(--jl-secondary))" }}>
+                <div className="font-pixel text-sm neon-text-red flex items-center gap-2">
+                  ★ BOSS ROUND
+                  {bossActive("last_reel") && (
+                    <span className="ml-auto font-display text-xs neon-text-yellow">Spins left: {Math.max(0, 10 - spinsThisRound)}/10</span>
+                  )}
+                </div>
+                <div className="mt-2 flex flex-col gap-2">
+                  {activeBosses.map(bid => {
+                    const b = bossById(bid);
+                    return (
+                      <div key={bid} className="font-display text-sm">
+                        <span className="font-pixel" style={{ color: b.color }}>{b.name}</span>
+                        <span className="text-muted-foreground"> — {b.description}</span>
+                        {bid === "defunct" && disabledAbility && (
+                          <span className="ml-2 neon-text-purple">
+                            (Disabled: {ABILITIES.find(a => a.id === disabledAbility)?.name})
+                          </span>
+                        )}
+                        {bid === "devils_gambit" && dgPenalty > 0 && (
+                          <span className="ml-2 neon-text-red">(-{dgPenalty}% so far)</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+
+          <div key={`shake-${shake}`} className={`pixel-panel rounded-md p-6 ${shake ? "animate-shake" : ""}`}>
+            <div className="relative mx-auto max-w-md">
+              <div className="mb-3 rounded-sm border-4 border-border bg-secondary p-3">
+                <div className="flex items-end justify-between gap-2">
+                  <div className="font-display text-sm text-muted-foreground">Jackpot Odds</div>
+                  <div className="font-pixel text-lg neon-text-yellow">{(effJackpotChance * 100).toFixed(1)}%</div>
+                </div>
+                <div className="mt-2 h-3 w-full overflow-hidden border-2 border-border bg-background">
+                  <div
+                    className="h-full transition-[width] duration-300 ease-out"
+                    style={{
+                      width: `${Math.min(100, effJackpotChance * 100 * 2)}%`,
+                      background: "var(--neon-yellow)",
+                      boxShadow: "inset 0 -2px 0 0 color-mix(in oklab, black 30%, transparent)",
+                    }}
+                  />
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-display text-xs text-muted-foreground">
+                  <span>Base {(baseJackpotChance * 100).toFixed(1)}%</span>
+                  {progressBonus > 0.001 && (
+                    <span className="neon-text-cyan">Catch-up +{(progressBonus * 100).toFixed(1)}%</span>
+                  )}
+                  {riskBonus > 0.001 && (
+                    <span className="neon-text-yellow">Risk +{(riskBonus * 100).toFixed(1)}%</span>
+                  )}
+                  {jackpotBoost > 0 && <span className="neon-text-pink">Ringer +{jackpotBoost.toFixed(0)}%</span>}
+                  {has("minceraft") && pickedDigit !== null && (
+                    <span className="neon-text-green">Minceraft: lucky {pickedDigit} (+15% per reel)</span>
+                  )}
+                  {has("idle") && protectedRounds > 0 && (
+                    <span className="neon-text-cyan">Protected ({protectedRounds})</span>
+                  )}
+                </div>
+              </div>
+
+              {floater && (
+                <div
+                  key={floater.id}
+                  className="animate-float-up pointer-events-none absolute left-1/2 top-20 z-10 font-pixel text-2xl"
+                  style={{ color: floater.kind === "good" ? "var(--neon-green)" : "var(--neon-red)" }}
+                >
+                  {floater.amount >= 0 ? "+" : ""}{fmt(floater.amount)}
+                </div>
+              )}
+              {flavor && (
+                <div
+                  key={flavor.id}
+                  className="animate-flavor pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap font-pixel text-2xl md:text-4xl"
+                  style={{
+                    color:
+                      flavor.tier === "sick" ? "var(--neon-pink)" :
+                      flavor.tier === "good" ? "var(--neon-yellow)" :
+                      flavor.tier === "ok" ? "var(--neon-cyan)" :
+                      flavor.tier === "bad" ? "var(--neon-red)" :
+                      "var(--neon-purple)",
+                    textShadow: "3px 3px 0 black, -2px -2px 0 black, 2px -2px 0 black, -2px 2px 0 black",
+                    transform: "translate(-50%, -50%) rotate(-6deg)",
+                  }}
+                  onAnimationEnd={() => setFlavor(null)}
+                >
+                  {flavor.text}
+                </div>
+              )}
+              <div
+                className={`grid gap-3 rounded-sm border-4 border-border p-4 ${lastJackpot !== null ? "animate-jackpot" : ""}`}
+                style={{ background: "var(--felt-dark)", gridTemplateColumns: `repeat(${reelCount}, minmax(0, 1fr))` }}
+              >
+                {reels.slice(0, reelCount).map((d, i) => {
+                  const locked = savedSlot?.index === i;
+                  const biteHere = biteFxReel?.index === i;
+                  const isDisabledSlot = disabledSlot === i;
+                  const isPgSlot = has("playinggod") && pgSlot === i;
+                  return (
+                    <div
+                      key={i}
+                      className={`slot-cell relative ${reelCount > 5 ? "h-20" : "h-28"} overflow-hidden ${lastJackpot !== null ? "animate-jackpot-pulse" : ""} ${bitingMode ? "bite-target" : ""} ${biteHere ? "bite-fx" : ""}`}
+                      style={{
+                        ...(locked ? { boxShadow: "inset 0 0 0 4px var(--neon-purple), inset 0 6px 0 0 color-mix(in oklab, white 60%, transparent), inset 0 -6px 0 0 color-mix(in oklab, black 25%, transparent)" } : {}),
+                        ...(isDisabledSlot ? { opacity: 0.4, filter: "grayscale(1)" } : {}),
+                        ...(isPgSlot ? { boxShadow: "inset 0 0 0 4px var(--neon-cyan)" } : {}),
+                      }}
+                    >
+
+                      <div
+                        className={`flex h-full w-full items-center justify-center text-5xl md:text-6xl ${
+                          reelStatus[i] === "spinning" ? "reel-track" :
+                          reelStatus[i] === "stopping" ? "reel-track stopping" :
+                          "reel-track stopped"
+                        }`}
+                      >
+                        {d}
+                      </div>
+                      {biteHere && (
+                        <span key={biteFxReel?.id} className="bite-mark">CHOMP!</span>
+                      )}
+                      {locked && (
+                        <div className="absolute bottom-0 left-0 right-0 bg-[var(--neon-purple)] text-center font-pixel text-[8px] text-white">
+                          LOCKED
+                        </div>
+                      )}
+                      {bitingMode && (
+                        <button
+                          onClick={() => biteReel(i)}
+                          className="absolute inset-0 flex items-center justify-center bg-[var(--neon-pink)]/30 font-pixel text-xs text-white hover:bg-[var(--neon-pink)]/60"
+                          aria-label={`Bite reel ${i + 1}`}
+                        >
+                          BITE {d}
+                        </button>
+                      )}
+                      {indiePicking && (
+                        <button
+                          onClick={() => {
+                            setSavedSlot({ index: i, value: d });
+                            setIndiePicking(false);
+                            pushLog(`Indie Cross: saved ${d} on reel ${i + 1}.`, "info");
+                          }}
+                          className="absolute inset-0 flex items-center justify-center bg-[var(--neon-purple)]/40 font-pixel text-xs text-white hover:bg-[var(--neon-purple)]/70"
+                        >
+                          SAVE {d}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {bitingMode && (
+                <div className="mt-2 flex items-center justify-between font-display text-sm">
+                  <span className="neon-text-pink">BITE armed — pick any reel to chomp & reroll.</span>
+                  <button className="pixel-btn px-2 py-1 text-[10px]" onClick={() => { setBitingMode(false); pushLog("Bite cancelled.", "info"); }}>Cancel</button>
+                </div>
+              )}
+              {indiePicking && (
+                <div className="mt-2 flex items-center justify-between font-display text-sm">
+                  <span className="neon-text-purple">Indie Cross: tap a reel to save its number for next spin.</span>
+                  <button className="pixel-btn px-2 py-1 text-[10px]" onClick={() => setIndiePicking(false)}>Skip</button>
+                </div>
+              )}
+
+              <div className="mt-5 grid grid-cols-[1fr_auto] gap-3">
+                <div>
+                  <label className="font-display text-sm text-muted-foreground">Wager</label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      className="pixel-btn px-3 py-2 text-xs"
+                      onClick={() => setWager(w => Math.max(effMinWager, w - (hallucinationActive ? 10 : 100)))}
+                      disabled={spinning || phase !== "play"}
+                    >-{hallucinationActive ? 10 : 100}</button>
+                    <input
+                      type="number"
+                      value={wager}
+                      min={effMinWager}
+                      max={Math.floor(money)}
+                      onChange={(e) => setWager(Math.max(effMinWager, Math.min(Math.floor(money), Number(e.target.value) || 0)))}
+                      className="w-full border-4 border-border bg-input px-2 py-2 text-center font-pixel text-sm text-foreground"
+                      disabled={spinning || phase !== "play"}
+                    />
+                    <button
+                      className="pixel-btn px-3 py-2 text-xs"
+                      onClick={() => setWager(w => Math.min(Math.floor(money), w + (hallucinationActive ? 10 : 100)))}
+                      disabled={spinning || phase !== "play"}
+                    >+{hallucinationActive ? 10 : 100}</button>
+                  </div>
+                </div>
+                <button
+                  key={`lever-${leverPull}`}
+                  className={`pixel-btn self-end px-6 py-3 text-base ${leverPull ? "animate-lever" : ""}`}
+                  onClick={spin}
+                  disabled={spinning || phase !== "play"}
+                  style={{ background: "var(--neon-red)", color: "white" }}
+                >
+                  {spinning ? "SPIN..." : "PULL LEVER"}
+                </button>
+              </div>
+
+              {has("minceraft") && phase === "play" && (
+                <div className="mt-4">
+                  <div className="font-display text-sm text-muted-foreground">
+                    Minceraft: pick a lucky number (+15% per reel)
+                  </div>
+                  <div className="mt-2 grid grid-cols-10 gap-1">
+                    {Array.from({ length: 10 }, (_, i) => (
+                      <button
+                        key={i}
+                        onClick={() => setPickedDigit(i)}
+                        className="pixel-btn py-1 text-xs"
+                        style={{
+                          background: pickedDigit === i ? "var(--neon-green)" : undefined,
+                          color: pickedDigit === i ? "black" : undefined,
+                        }}
+                      >{i}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {has("playinggod") && phase === "play" && (
+                <div className="mt-4 rounded-sm border-4 border-border bg-secondary p-3">
+                  <div className="font-display text-sm neon-text-cyan">
+                    Playing God: pick a reel slot AND a number. Match = +1 credit / spin.
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <span className="font-display text-xs text-muted-foreground">Slot:</span>
+                    {Array.from({ length: reelCount }, (_, i) => (
+                      <button key={i} className="pixel-btn px-2 py-1 text-[10px]"
+                        onClick={() => setPgSlot(i)}
+                        style={pgSlot === i ? { background: "var(--neon-cyan)", color: "black" } : undefined}
+                      >R{i + 1}</button>
+                    ))}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-1">
+                    <span className="font-display text-xs text-muted-foreground mr-1">Digit:</span>
+                    {Array.from({ length: 10 }, (_, i) => (
+                      <button key={i} className="pixel-btn px-2 py-1 text-[10px]"
+                        onClick={() => setPgDigit(i)}
+                        style={pgDigit === i ? { background: "var(--neon-cyan)", color: "black" } : undefined}
+                      >{i}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(addedSlots > 0 || disabledSlot !== null || quantumArmed) && (
+                <div className="mt-3 flex flex-wrap gap-2 font-display text-xs">
+                  {addedSlots > 0 && <span className="neon-text-yellow">+{addedSlots} reel slot{addedSlots > 1 ? "s" : ""} (jackpot mult x{1 + addedSlots})</span>}
+                  {disabledSlot !== null && <span className="neon-text-purple">Slot {disabledSlot + 1} DISABLED (next spin)</span>}
+                  {quantumArmed && <span className="neon-text-cyan">QUANTUM armed — pull to simulate 3 timelines</span>}
+                </div>
+              )}
+
+            </div>
+          </div>
+
+          {/* Active chips */}
+          <div className="pixel-panel rounded-md p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="font-pixel text-sm neon-text-cyan">YOUR CHIPS</div>
+              {COMBOS.filter(hasCombo).length > 0 && (
+                <div className="font-display text-sm neon-text-pink">
+                  {COMBOS.filter(hasCombo).length} combo{COMBOS.filter(hasCombo).length > 1 ? "s" : ""} active
+                </div>
+              )}
+            </div>
+            {owned.length === 0 ? (
+              <p className="font-display text-base text-muted-foreground">No chips yet. Beat a round to shop.</p>
+            ) : (
+              <div className="grid grid-cols-3 gap-3 md:grid-cols-5">
+                {owned.map(id => {
+                  const a = ABILITIES.find(x => x.id === id)!;
+                  const isSurge = a.kind === "surge";
+                  const used = surgeUsed(id);
+                  const isDisabled = disabledAbility === id;
+                  const canActivate = isSurge && !used && !isDisabled && !spinning && phase === "play";
+                  return (
+                    <div key={id} className="text-center">
+                      <div
+                        ref={(el) => { chipRefs.current.set(id, el); }}
+                        className={`chip chip-hover ${isSurge && !used ? "surge-ready" : ""} ${isSurge && used ? "surge-used" : ""}`}
+                        style={{ ["--chip-color" as any]: a.color, animationDelay: `${owned.indexOf(id) * 0.2}s`, opacity: isDisabled ? 0.35 : undefined, filter: isDisabled ? "grayscale(1)" : undefined }}
+                        onClick={canActivate ? () => activateSurge(id) : undefined}
+                        role={canActivate ? "button" : undefined}
+                        title={isDisabled ? "DEFUNCT: disabled this round" : isSurge ? (used ? "Used this round" : "Click to activate") : a.name}
+                      >
+                        <ChipFace id={a.id} name={a.name} color={a.color} />
+                      </div>
+                      <div className="mt-1 flex justify-center">
+                        {isDisabled ? (
+                          <span className="surge-badge" style={{ background: "var(--neon-red)", color: "white" }}>DEFUNCT</span>
+                        ) : isSurge ? (
+                          <span className="surge-badge" title="Surge ability — one use per round">
+                            {used ? "USED" : "SURGE"}
+                          </span>
+                        ) : (
+                          <span className="passive-badge">PASSIVE</span>
+                        )}
+                      </div>
+
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {(mathBoostActive || hallucinationActive || (has("hallucination") && hallucinationUses > 0)) && (
+              <div className="mt-3 flex flex-wrap gap-2 font-display text-sm">
+                {mathBoostActive && <span className="neon-text-green">BASICS active: 3x earnings / loss ÷3</span>}
+                {hallucinationActive && <span className="neon-text-purple">HALLUCINATION armed: min wager $10 for next reel</span>}
+                {has("hallucination") && hallucinationUses > 0 && hallucinationUses < 2 && !hallucinationActive && (
+                  <span className="neon-text-purple">Hallucination: {2 - hallucinationUses} use left this round</span>
+                )}
+              </div>
+            )}
+            {(jackpotBoost > 0 || protectedRounds > 0) && (
+              <div className="mt-3 font-display text-sm text-muted-foreground">
+                {jackpotBoost > 0 && <span className="mr-3 neon-text-pink">Boost +{jackpotBoost}%</span>}
+                {protectedRounds > 0 && <span className="neon-text-cyan">Protected ({protectedRounds})</span>}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <aside className="pixel-panel rounded-md p-4">
+          <div className="mb-2 font-pixel text-sm neon-text-yellow">LOG</div>
+          <ul className="space-y-2">
+            {log.map((l) => (
+              <li
+                key={l.id}
+                className="animate-log-pop font-display text-base leading-tight"
+                style={{
+                  color:
+                    l.kind === "good" ? "var(--neon-green)" :
+                    l.kind === "bad" ? "var(--neon-red)" :
+                    "var(--jl-muted-foreground)",
+                }}
+              >
+                {"> "}{l.text}
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
+
+      {/* Combo flyer chips (fixed, animate from chip position to screen center) */}
+      {comboFlyers.map((f) => (
+        <div
+          key={f.key}
+          className="combo-flyer"
+          style={{
+            ["--chip-color" as any]: f.color,
+            ["--jx" as any]: `${f.dx}px`,
+            ["--jy" as any]: `${f.dy}px`,
+            animationDelay: `${f.delay}ms`,
+          }}
+        >
+          <div
+            className="chip"
+            style={{ ["--chip-color" as any]: f.color, width: "100%", height: "100%" }}
+          >
+            <ChipFace id={f.abilityId} name={ABILITIES.find(a => a.id === f.abilityId)!.name} color={f.color} />
+          </div>
+        </div>
+      ))}
+
+      {comboFlashes.map((fl) => (
+        <div
+          key={fl.key}
+          className="combo-flash"
+          style={{ ["--chip-color" as any]: fl.color }}
+        />
+      ))}
+
+      {/* Book of Chems modal */}
+      {showBook && (
+        <Overlay>
+          <div className="pixel-panel animate-panel-in mx-auto w-full max-w-3xl rounded-md p-6 max-h-[90vh] overflow-y-auto">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-xl neon-text-pink flex items-center gap-2">
+                <BookOpen size={20} /> BOOK OF CHEMS
+              </h2>
+              <button className="pixel-btn p-2" onClick={() => setShowBook(false)} aria-label="Close">
+                <X size={14} />
+              </button>
+            </div>
+
+            {/* Tabs */}
+            <div className="mb-4 flex gap-2">
+              <button
+                className="pixel-btn px-3 py-2 text-xs"
+                onClick={() => setBookTab("combos")}
+                style={bookTab === "combos" ? { background: "var(--neon-pink)", color: "black" } : undefined}
+              >COMBOS</button>
+              <button
+                className="pixel-btn px-3 py-2 text-xs"
+                onClick={() => setBookTab("abilities")}
+                style={bookTab === "abilities" ? { background: "var(--neon-cyan)", color: "black" } : undefined}
+              >ABILITIES</button>
+            </div>
+
+            {bookTab === "combos" && (
+              <>
+                <p className="font-display text-base text-muted-foreground mb-4">
+                  Combine abilities to create chemical reactions. Own both chips → combo is active.
+                </p>
+                <div className="grid gap-3">
+                  {COMBOS.map(c => {
+                    const active = hasCombo(c);
+                    const p1 = ABILITIES.find(a => a.id === c.parts[0])!;
+                    const p2 = ABILITIES.find(a => a.id === c.parts[1])!;
+                    return (
+                      <div
+                        key={c.id}
+                        className="rounded-sm border-4 border-border p-3"
+                        style={{
+                          background: active ? "color-mix(in srgb, var(--neon-pink) 18%, var(--jl-secondary))" : "var(--jl-secondary)",
+                          opacity: active ? 1 : 0.7,
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex-1">
+                            <div className="font-pixel text-sm flex items-center gap-2" style={{ color: active ? "var(--neon-pink)" : "var(--jl-foreground)", textShadow: "2px 2px 0 black" }}>
+                              {c.name}
+                              {c.surgeCombo && <span className="surge-badge">SURGE COMBO</span>}
+                            </div>
+                            <div className="font-display text-base mt-1">
+                              <span style={{ color: p1.color }}>{p1.name}</span>
+                              <span className="text-muted-foreground"> + </span>
+                              <span style={{ color: p2.color }}>{p2.name}</span>
+                            </div>
+                            <div className="font-display text-base mt-1 text-foreground">{c.description}</div>
+                            <div className="font-display text-sm italic text-muted-foreground mt-1">"{c.flavor}"</div>
+                            {c.surgeCombo && (
+                              <div className="font-display text-xs mt-1 neon-text-pink">
+                                ⚡ Only activates once the Surge ability has been used.
+                              </div>
+                            )}
+                          </div>
+                          <div className="font-pixel text-xs shrink-0" style={{ color: active ? "var(--neon-green)" : "var(--jl-muted-foreground)" }}>
+                            {active ? "ACTIVE" : has(c.parts[0]) || has(c.parts[1]) ? "1/2" : "LOCKED"}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {bookTab === "abilities" && (
+              <>
+                <p className="font-display text-base text-muted-foreground mb-4">
+                  Every chip you've ever bought is catalogued here. Undiscovered chips show as ???.
+                </p>
+                <div className="grid gap-3">
+                  {ABILITIES.map(a => {
+                    const discovered = discoveredAbilities.includes(a.id);
+                    return (
+                      <div
+                        key={a.id}
+                        className="rounded-sm border-4 border-border p-3"
+                        style={{
+                          background: "var(--jl-secondary)",
+                          opacity: discovered ? 1 : 0.65,
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex-1">
+                            <div className="font-pixel text-sm flex items-center gap-2" style={{ color: discovered ? a.color : "var(--jl-muted-foreground)", textShadow: "2px 2px 0 black" }}>
+                              {discovered ? a.name : "???"}
+                              <span className={a.kind === "surge" ? "surge-badge" : "passive-badge"}>
+                                {a.kind === "surge" ? "SURGE" : "PASSIVE"}
+                              </span>
+                              {a.rarity === "mythical" && discovered && (
+                                <span className="surge-badge" style={{ background: "var(--neon-purple)", color: "white" }}>MYTHICAL</span>
+                              )}
+
+                            </div>
+                            <div className="font-display text-base mt-1 text-foreground">
+                              {discovered ? a.description : "???"}
+                            </div>
+                            <div className="font-display text-sm italic text-muted-foreground mt-1">
+                              {discovered ? `"${a.quote}"` : "\"???\""}
+                            </div>
+                          </div>
+                          <div className="font-pixel text-xs shrink-0" style={{ color: discovered ? "var(--neon-green)" : "var(--jl-muted-foreground)" }}>
+                            {discovered ? "FOUND" : "???"}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        </Overlay>
+      )}
+
+      {/* Shop Overlay */}
+      {phase === "shop" && (
+        <Overlay>
+          <div className="pixel-panel animate-panel-in mx-auto w-full max-w-4xl rounded-md p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-xl neon-text-yellow">CHIP SHOP</h2>
+              <div className="font-display text-lg">
+                Credits: <span className="neon-text-yellow">{credits}</span>
+              </div>
+            </div>
+            {shop.length === 0 ? (
+              <p className="font-display text-lg text-muted-foreground">Shop empty. Refresh or continue.</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-3 gap-6 md:grid-cols-5">
+                  {shop.map(id => {
+                    const a = ABILITIES.find(x => x.id === id)!;
+                    const selected = selectedShopChip === id;
+                    return (
+                      <button
+                        key={id}
+                        onClick={() => setSelectedShopChip(selected ? null : id)}
+                        className="flex flex-col items-center gap-2"
+                        aria-pressed={selected}
+                      >
+                        <div
+                          className={`chip chip-hover ${selected ? "chip-selected" : ""}`}
+                          style={{ ["--chip-color" as any]: a.color }}
+                        >
+                          <ChipFace id={a.id} name={a.name} color={a.color} />
+                        </div>
+                        <div className="font-pixel text-[10px] neon-text-yellow">
+                          {selected ? "SELECTED" : "TAP TO VIEW"}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-6 min-h-[140px] rounded-sm border-4 border-border bg-secondary p-4">
+                  {selectedShopChip ? (() => {
+                    const a = ABILITIES.find(x => x.id === selectedShopChip)!;
+                    const ownedAlready = has(a.id);
+                    const cost = a.cost ?? 3;
+                    const canBuy = !ownedAlready && credits >= cost && !bossActive("chip_shop");
+                    // Hint at combos this chip would unlock if bought
+                    const wouldUnlock = COMBOS.filter(c =>
+                      c.parts.includes(a.id) && !hasCombo(c) && has(c.parts[0] === a.id ? c.parts[1] : c.parts[0])
+                    );
+                    return (
+                      <div className="animate-log-pop flex flex-col items-start gap-3 md:flex-row md:items-center">
+                        <div className="w-24 shrink-0">
+                          <div className="chip" style={{ ["--chip-color" as any]: a.color }}>
+                            <ChipFace id={a.id} name={a.name} color={a.color} />
+                          </div>
+                        </div>
+                        <div className="flex-1">
+                          <div className="font-pixel text-base" style={{ color: a.color, textShadow: "2px 2px 0 black" }}>
+                            {a.name}
+                            <span className="ml-2 align-middle">
+                              {a.kind === "surge" ? <span className="surge-badge">SURGE</span> : <span className="passive-badge">PASSIVE</span>}
+                            </span>
+                            {a.rarity === "mythical" && (
+                              <span className="surge-badge ml-1" style={{ background: "var(--neon-purple)", color: "white" }}>MYTHICAL</span>
+                            )}
+                          </div>
+                          <p className="mt-1 font-display text-lg leading-snug text-foreground">{a.description}</p>
+                          <p className="mt-1 font-display text-base italic text-muted-foreground">"{a.quote}"</p>
+                          {a.kind === "surge" && (
+                            <p className="mt-1 font-display text-sm neon-text-pink">
+                              ⚡ One use per round. Refreshes on the next round.
+                            </p>
+                          )}
+                          {wouldUnlock.length > 0 && (
+                            <p className="mt-2 font-display text-base neon-text-pink">
+                              ⚡ Unlocks combo: {wouldUnlock.map(c => c.name).join(", ")}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          className="pixel-btn shrink-0 self-stretch px-5 py-3 text-sm"
+                          style={{ background: canBuy ? "var(--neon-green)" : undefined, color: canBuy ? "black" : undefined }}
+                          onClick={() => buyAbility(a.id)}
+                          disabled={!canBuy}
+                        >
+                          {bossActive("chip_shop") ? "CHIP SHOP BOSS" : ownedAlready ? "OWNED" : credits < cost ? `NEED ${cost}¢` : `BUY · ${cost}¢`}
+                        </button>
+
+                      </div>
+                    );
+                  })() : (
+                    <p className="font-display text-base text-muted-foreground">
+                      Tap a chip to see its description and quote.
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <button className="pixel-btn px-4 py-3 text-sm" onClick={refreshShop} disabled={credits < 2}>
+                Refresh (2¢)
+              </button>
+              <button
+                className="pixel-btn px-4 py-3 text-sm"
+                style={{ background: "var(--neon-green)", color: "black" }}
+                onClick={nextRound}
+              >
+                Next Round →
+              </button>
+            </div>
+          </div>
+        </Overlay>
+      )}
+
+      {phase === "lost" && (
+        <Overlay>
+          <div className="pixel-panel animate-panel-in animate-shake mx-auto w-full max-w-md rounded-md p-6 text-center">
+            <h2 className="text-2xl neon-text-red">BANKRUPT</h2>
+            <p className="font-display mt-2 text-lg">You made it to round {round.level}.</p>
+            <button className="pixel-btn mt-5 px-5 py-3" onClick={resetRun}>New Run</button>
+          </div>
+        </Overlay>
+      )}
+
+      {/* Boss-round intro banner */}
+      {showBossBanner && activeBosses.length > 0 && (
+        <Overlay>
+          <div className="pixel-panel animate-panel-in animate-shake mx-auto w-full max-w-lg rounded-md p-6 text-center" style={{ borderColor: "var(--neon-red)" }}>
+            <div className="marquee-lights mx-auto h-2 w-40" />
+            <h2 className="mt-3 text-2xl neon-text-red">★ BOSS ROUND {round.level} ★</h2>
+            <p className="font-display mt-1 text-base text-muted-foreground">
+              The house plays dirty this round.
+            </p>
+            <div className="mt-4 flex flex-col gap-3">
+              {activeBosses.map(bid => {
+                const b = bossById(bid);
+                return (
+                  <div key={bid} className="rounded-sm border-4 border-border p-3 text-left" style={{ background: "var(--jl-secondary)" }}>
+                    <div className="font-pixel text-base" style={{ color: b.color, textShadow: "2px 2px 0 black" }}>{b.name}</div>
+                    <div className="font-display text-sm mt-1 text-foreground">{b.description}</div>
+                    {bid === "defunct" && disabledAbility && (
+                      <div className="font-display text-sm mt-1 neon-text-purple">
+                        Disabled this round: {ABILITIES.find(a => a.id === disabledAbility)?.name}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {activeBosses.length > 1 && (
+              <p className="font-display mt-3 text-sm neon-text-pink">
+                Round {round.level} ≥ 20 — stacked bosses!
+              </p>
+            )}
+            <button
+              className="pixel-btn mt-5 px-5 py-3"
+              style={{ background: "var(--neon-red)", color: "white" }}
+              onClick={() => setShowBossBanner(false)}
+            >
+              FACE THE HOUSE
+            </button>
+            <div className="marquee-lights mx-auto mt-3 h-2 w-40" />
+          </div>
+        </Overlay>
+      )}
+
+
+
+      {/* Basics In Behavior — math challenge */}
+      {mathChallenge && (
+        <Overlay>
+          <div className="pixel-panel animate-panel-in mx-auto w-full max-w-md rounded-md p-6">
+            <div className="mb-3 flex items-center gap-2">
+              <Zap size={18} className="text-[var(--neon-green)]" />
+              <h2 className="text-lg neon-text-green">BASICS IN BEHAVIOR</h2>
+              <span className="surge-badge ml-auto">SURGE</span>
+            </div>
+            <p className="font-display text-base text-muted-foreground mb-2">
+              Solve to triple this round's earnings (and cut losses to a third).
+              {mathAttemptsLeft > 1 && (
+                <span className="ml-2 neon-text-pink">DISCIPLINED: {mathAttemptsLeft} attempts</span>
+              )}
+            </p>
+            <div className="rounded-sm border-4 border-border bg-secondary p-4 font-pixel text-base text-foreground">
+              {mathChallenge.q}
+            </div>
+            <div className="mt-4 flex items-center gap-2">
+              <input
+                autoFocus
+                type="number"
+                value={mathInput}
+                onChange={(e) => setMathInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") submitMath(); }}
+                placeholder="Your answer"
+                className="flex-1 border-4 border-border bg-input px-2 py-2 text-center font-pixel text-sm text-foreground"
+              />
+              <button
+                className="pixel-btn px-4 py-2 text-sm"
+                style={{ background: "var(--neon-green)", color: "black" }}
+                onClick={submitMath}
+              >
+                SOLVE
+              </button>
+            </div>
+            {mathFeedback && <p className="mt-2 font-display text-base neon-text-red">{mathFeedback}</p>}
+            <div className="mt-4 flex justify-end">
+              <button
+                className="pixel-btn px-3 py-2 text-xs"
+                onClick={() => { setMathChallenge(null); setMathInput(""); setMathFeedback(null); setMathAttemptsLeft(1); }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </Overlay>
+      )}
+
+      {/* OVERWRITE — the owned chip itself is the trigger (rendered as the button image). */}
+
+
+      {/* Overwrite chooser modal */}
+      {showOverwrite && (
+        <Overlay>
+          <div className="pixel-panel animate-panel-in mx-auto w-full max-w-lg rounded-md p-6" style={{ borderColor: "var(--neon-purple)" }}>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-xl neon-text-purple">OVERWRITE</h2>
+              <button className="pixel-btn p-2" onClick={() => setShowOverwrite(false)} aria-label="Close"><X size={14} /></button>
+            </div>
+            <p className="font-display text-base text-muted-foreground mb-4">"My game, my rules" — pick one manipulation.</p>
+
+            <div className="space-y-3">
+              <div className="rounded-sm border-4 border-border bg-secondary p-3">
+                <div className="font-pixel text-sm neon-text-green mb-2">MONEY ±5%</div>
+                <div className="flex gap-2">
+                  <button className="pixel-btn flex-1 px-2 py-2 text-xs" style={{ background: "var(--neon-green)", color: "black" }} onClick={() => overwriteMoney(5)}>+5% ({fmt(Math.floor(money*0.05))})</button>
+                  <button className="pixel-btn flex-1 px-2 py-2 text-xs" style={{ background: "var(--neon-red)", color: "white" }} onClick={() => overwriteMoney(-5)}>-5% (-{fmt(Math.floor(money*0.05))})</button>
+                </div>
+              </div>
+
+              <div className="rounded-sm border-4 border-border bg-secondary p-3">
+                <div className="font-pixel text-sm neon-text-purple mb-2">DISABLE A SLOT (next spin)</div>
+                <div className="flex flex-wrap gap-2">
+                  {Array.from({ length: reelCount }, (_, i) => (
+                    <button key={i} className="pixel-btn px-3 py-2 text-xs" onClick={() => overwriteDisableSlot(i)}>R{i + 1}</button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-sm border-4 border-border bg-secondary p-3">
+                <div className="font-pixel text-sm neon-text-pink mb-2">GOAL ±20%</div>
+                <div className="flex gap-2">
+                  <button className="pixel-btn flex-1 px-2 py-2 text-xs" style={{ background: "var(--neon-green)", color: "black" }} onClick={() => overwriteGoal(-20)}>-20% ({fmt(Math.floor(round.goal*0.8))})</button>
+                  <button className="pixel-btn flex-1 px-2 py-2 text-xs" style={{ background: "var(--neon-red)", color: "white" }} onClick={() => overwriteGoal(20)}>+20% ({fmt(Math.floor(round.goal*1.2))})</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Overlay>
+      )}
+
+      {/* Quantum Immortality — pick a timeline */}
+      {quantumSims && (
+        <Overlay>
+          <div className="pixel-panel animate-panel-in mx-auto w-full max-w-2xl rounded-md p-6" style={{ borderColor: "var(--neon-cyan)" }}>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-xl neon-text-cyan">QUANTUM IMMORTALITY</h2>
+              <span className="font-display text-xs text-muted-foreground">"I exist everywhere, all at once"</span>
+            </div>
+            <p className="font-display text-base text-muted-foreground mb-4">
+              Three timelines diverged. Pick the one you live in.
+              {quantumSims.every(isPositiveOutcome) && (
+                <span className="ml-2 neon-text-cyan">ALL POSITIVE → 4x MULT!</span>
+              )}
+            </p>
+            <div className="grid gap-3 md:grid-cols-3">
+              {quantumSims.map((sim, idx) => {
+                const positive = isPositiveOutcome(sim);
+                return (
+                  <button
+                    key={idx}
+                    onClick={() => quantumPick(idx)}
+                    className="rounded-sm border-4 p-3 text-left transition-transform hover:scale-105"
+                    style={{
+                      borderColor: positive ? "var(--neon-green)" : "var(--neon-red)",
+                      background: "var(--jl-secondary)",
+                    }}
+                  >
+                    <div className="font-pixel text-xs mb-2" style={{ color: positive ? "var(--neon-green)" : "var(--neon-red)" }}>
+                      TIMELINE {idx + 1} — {positive ? "WIN" : "LOSS"}
+                    </div>
+                    <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${sim.length}, minmax(0, 1fr))` }}>
+                      {sim.map((d, i) => (
+                        <div key={i} className="slot-cell flex h-14 items-center justify-center text-2xl">{d}</div>
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </Overlay>
+      )}
+
+      {debugOpen && (
+        <div className="fixed bottom-4 right-4 z-[100] w-[280px] rounded-sm border-4 border-[var(--neon-green)] bg-black/95 p-3 font-pixel text-xs text-[var(--neon-green)] shadow-[0_0_20px_var(--neon-green)]">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-sm">DEBUG MENU</span>
+            <button className="text-[var(--neon-pink)]" onClick={() => setDebugOpen(false)}>X</button>
+          </div>
+          <div className="mb-1 text-[10px] text-muted-foreground">↑x10 open · ↓x10 close</div>
+          <div className="mb-1 text-[10px]">money: {money} · credits: {credits} · lvl: {round.level}</div>
+          <label className="mt-2 block text-[10px]">SET MONEY</label>
+          <input className="w-full border border-[var(--neon-green)] bg-black px-2 py-1 text-white" value={debugMoney} onChange={e => setDebugMoney(e.target.value)} placeholder="e.g. 10000" />
+          <label className="mt-2 block text-[10px]">SET CREDITS</label>
+          <input className="w-full border border-[var(--neon-green)] bg-black px-2 py-1 text-white" value={debugCredits} onChange={e => setDebugCredits(e.target.value)} placeholder="e.g. 99" />
+          <label className="mt-2 block text-[10px]">SET ROUND/LEVEL</label>
+          <input className="w-full border border-[var(--neon-green)] bg-black px-2 py-1 text-white" value={debugLevel} onChange={e => setDebugLevel(e.target.value)} placeholder="e.g. 5" />
+          <button className="pixel-btn mt-3 w-full px-2 py-2 text-xs" style={{ background: "var(--neon-green)", color: "black" }} onClick={applyDebug}>APPLY</button>
+          <button
+            className="pixel-btn mt-2 w-full px-2 py-2 text-xs"
+            style={{ background: "var(--neon-yellow)", color: "black" }}
+            disabled={phase !== "play" || spinning}
+            onClick={() => { rollShop(); setTimeout(() => setPhase("shop"), 100); }}
+          >END ROUND → SHOP</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+function Stat({ label, value, klass, bumpKey }: { label: string; value: string; klass: string; bumpKey?: number }) {
+  return (
+    <div>
+      <div className="font-display text-sm text-muted-foreground">{label}</div>
+      <div key={bumpKey ?? 0} className={`font-pixel text-base md:text-lg ${klass} ${bumpKey ? "animate-coin-pop" : ""}`}>{value}</div>
+    </div>
+  );
+}
+
+function Overlay({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="animate-overlay-in fixed inset-0 z-50 flex items-center justify-center bg-background/85 p-4 backdrop-blur-sm">
+      {children}
     </div>
   );
 }
