@@ -928,6 +928,18 @@ function GamePage() {
         pushLog("DEVIL'S GAMBIT: jackpot chance -5% for this round.", "bad");
       }
 
+      // UNDERVERSE combo: nullify all negative effects for this reel
+      if (underverseReels > 0) {
+        totalLoss = 0;
+        // Also undo the dgPenalty bump we may have queued above
+        if (bossActive("devils_gambit") && !skipStacks) {
+          setDgPenalty(p => Math.max(0, p - 5));
+        }
+        pushLog("UNDERVERSE: negative effects nullified.", "good");
+        setFlavor({ id: Date.now(), text: "This is the Underverse.", tier: "sick" });
+      }
+
+
       newMoney = baseMoney - totalLoss;
       delta = -totalLoss;
       if (totalLoss > 0) setShake(n => n + 1);
