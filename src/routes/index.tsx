@@ -95,6 +95,8 @@ const ABILITIES: Ability[] = [
   // ---- MYTHICAL Surges (50¢, rare) ----
   { id: "overwrite",     name: "Overwrite",          description: "Manipulate the game: shift money ±5%, disable one slot for next spin, or shift the goal ±20%.", quote: "My game, my rules", color: "var(--neon-purple)", kind: "surge", rarity: "mythical", cost: 50 },
   { id: "quantum",       name: "Quantum Immortality",description: "Simulate 3 outcomes of your next spin and pick one. If ALL outcomes are positive, payout is 4x.", quote: "I exist everywhere, all at once", color: "var(--neon-cyan)", kind: "surge", rarity: "mythical", cost: 50 },
+  { id: "inkingmistake", name: "Inking Mistake",     description: "Summon 7 dyes — pick one to gain a random chip (any rarity) for this round only. One use per round.", quote: "You got lost.", color: "var(--neon-purple)", kind: "surge", rarity: "mythical", cost: 50 },
+  { id: "finale",        name: "Finale",             description: "Refresh ALL ability cooldowns instantly. Usable once every 5 rounds.", quote: "WOPOOO", color: "var(--neon-yellow)", kind: "surge", rarity: "mythical", cost: 50 },
 ];
 
 // ---------- Combos ----------
