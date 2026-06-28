@@ -1079,7 +1079,9 @@ function GamePage() {
     });
     pushLog(`INKING MISTAKE! Gained ${ga.name} for this round.`, "good");
     setFlavor({ id: Date.now(), text: "You got lost.", tier: "sick" });
+    sfx.success();
   }
+
 
 
 
