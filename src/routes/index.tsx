@@ -2088,6 +2088,55 @@ function GamePage() {
         </Overlay>
       )}
 
+      {/* Inking Mistake — pick a dye */}
+      {showInkingDyes && (
+        <Overlay>
+          <div className="pixel-panel animate-panel-in mx-auto w-full max-w-xl rounded-md p-6" style={{ borderColor: "#a855f7", background: "#000" }}>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-xl" style={{ color: "#e879f9", textShadow: "0 0 8px #a855f7" }}>INKING MISTAKE</h2>
+              <span className="font-display text-xs text-muted-foreground">"You got lost."</span>
+            </div>
+            <p className="font-display text-base text-muted-foreground mb-4">
+              Pick a dye. It grants a random chip for this round only.
+            </p>
+            <div className="flex flex-wrap items-end justify-center gap-4 py-4">
+              {[
+                { name: "Green",  color: "#22c55e" },
+                { name: "Cyan",   color: "#22d3ee" },
+                { name: "Blue",   color: "#3b82f6" },
+                { name: "Purple", color: "#a855f7" },
+                { name: "Pink",   color: "#ec4899" },
+                { name: "Red",    color: "#ef4444" },
+                { name: "Gold",   color: "#f59e0b" },
+              ].map(d => (
+                <button
+                  key={d.name}
+                  onClick={() => pickDye(d.color)}
+                  title={d.name}
+                  className="group flex flex-col items-center gap-1 transition-transform hover:-translate-y-1"
+                  style={{ background: "transparent", border: "none", cursor: "pointer" }}
+                >
+                  <div
+                    style={{
+                      width: 28,
+                      height: 56,
+                      background: d.color,
+                      border: "3px solid #fff",
+                      borderRadius: 4,
+                      boxShadow: `0 0 18px ${d.color}, inset 0 -10px 0 rgba(0,0,0,0.35)`,
+                      imageRendering: "pixelated",
+                    }}
+                  />
+                  <span className="font-pixel text-[10px]" style={{ color: d.color }}>{d.name.toUpperCase()}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </Overlay>
+      )}
+
+
+
       {/* Quantum Immortality — pick a timeline */}
       {quantumSims && (
         <Overlay>
