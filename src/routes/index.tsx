@@ -426,6 +426,21 @@ function GamePage() {
   // Underverse combo: nullify negatives for the next N reels
   const [underverseReels, setUnderverseReels] = useState(0);
   const reelCount = 3 + addedSlots;
+  const [underverseTriggered, setUnderverseTriggered] = useState(false);
+
+  // Underverse combo: when both Inking Mistake AND Overwrite have been used this round, arm 3 reels of negativity-null.
+  useEffect(() => {
+    if (underverseTriggered) return;
+    if (!usedSurges.includes("overwrite") || !usedSurges.includes("inkingmistake")) return;
+    const ownedBoth = (owned.includes("overwrite") || tempAbilities.includes("overwrite"))
+      && (owned.includes("inkingmistake") || tempAbilities.includes("inkingmistake"));
+    if (!ownedBoth) return;
+    setUnderverseTriggered(true);
+    setUnderverseReels(3);
+    triggerCombo(COMBOS.find(c => c.id === "underverse")!);
+  // triggerCombo is stable enough; we only care about surge/owned changes
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usedSurges, owned, tempAbilities, underverseTriggered]);
 
   // ---------- Debug menu (ArrowUp x10 to enable, ArrowDown x10 to disable) ----------
   const [debugOpen, setDebugOpen] = useState(false);
