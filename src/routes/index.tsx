@@ -1269,6 +1269,11 @@ function GamePage() {
     setShowOverwrite(false);
     setQuantumArmed(false);
     setQuantumSims(null);
+    setShowInkingDyes(false);
+    setTempAbilities([]);
+    setFinaleAvailableLevel(1);
+    setUnderverseReels(0);
+    setUnderverseTriggered(false);
     setLog([{ id: Date.now(), text: "New run. Pull the lever.", kind: "info" }]);
 
 
