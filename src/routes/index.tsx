@@ -1282,7 +1282,7 @@ function GamePage() {
 
   return (
     <div className="min-h-screen w-full px-4 py-6 md:px-8">
-      <MusicPlayer ownsOverwrite={owned.includes("overwrite")} />
+      <MusicPlayer ownsOverwrite={owned.includes("overwrite")} inkingTrigger={inkingTrigger} inkingTrack={inkingTrack} />
       {/* Top bar */}
       <header className="mx-auto mb-6 flex max-w-6xl flex-col items-center gap-2 text-center">
         <div className="marquee-lights h-2 w-48" />
