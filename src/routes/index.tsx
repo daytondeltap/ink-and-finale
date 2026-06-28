@@ -416,6 +416,15 @@ function GamePage() {
   const [showOverwrite, setShowOverwrite] = useState(false);
   const [quantumArmed, setQuantumArmed] = useState(false);
   const [quantumSims, setQuantumSims] = useState<number[][] | null>(null);
+  // Inking Mistake state
+  const [showInkingDyes, setShowInkingDyes] = useState(false);
+  const [tempAbilities, setTempAbilities] = useState<AbilityId[]>([]);
+  const [inkingTrigger, setInkingTrigger] = useState(0);
+  const [inkingTrack, setInkingTrack] = useState<"inking" | "nitro">("inking");
+  // Finale cooldown — usable when round.level >= finaleAvailableLevel
+  const [finaleAvailableLevel, setFinaleAvailableLevel] = useState(1);
+  // Underverse combo: nullify negatives for the next N reels
+  const [underverseReels, setUnderverseReels] = useState(0);
   const reelCount = 3 + addedSlots;
 
   // ---------- Debug menu (ArrowUp x10 to enable, ArrowDown x10 to disable) ----------
