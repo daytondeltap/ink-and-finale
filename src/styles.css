@@ -142,3 +142,349 @@
     color: var(--color-foreground);
   }
 }
+
+/* ============================================================
+ * JACKPOT LEVERS — pixel/neon design system
+ * ============================================================ */
+:root {
+  --neon-pink: #ff2fb5;
+  --neon-cyan: #00e2ed;
+  --neon-yellow: #ffda00;
+  --neon-green: #3cda52;
+  --neon-red: #ff2335;
+  --neon-purple: #a443f4;
+  --felt: #005520;
+  --felt-dark: #003610;
+
+  --jl-background: #0e0f23;
+  --jl-foreground: #faf5e6;
+  --jl-card: #1a1b3b;
+  --jl-secondary: #2c2d5a;
+  --jl-muted-foreground: #aea489;
+  --jl-primary: #f9b800;
+  --jl-border: #404272;
+  --jl-input: #2c2d5a;
+}
+
+body {
+  background-color: var(--jl-background);
+  color: var(--jl-foreground);
+  font-family: "Press Start 2P", ui-monospace, monospace;
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(154, 95, 208, 0.22), transparent 40%),
+    radial-gradient(circle at 80% 90%, rgba(240, 96, 168, 0.18), transparent 45%),
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, 0.18) 3px 4px);
+}
+
+.font-display { font-family: "VT323", ui-monospace, monospace; }
+.font-pixel { font-family: "Press Start 2P", ui-monospace, monospace; }
+
+.text-muted-foreground { color: var(--jl-muted-foreground); }
+.bg-background { background-color: var(--jl-background); }
+.bg-secondary { background-color: var(--jl-secondary); }
+.bg-input { background-color: var(--jl-input); }
+.text-foreground { color: var(--jl-foreground); }
+.border-border { border-color: var(--jl-border); }
+
+.pixel-panel {
+  background: var(--jl-card);
+  border: 4px solid var(--jl-border);
+  box-shadow:
+    inset -4px -4px 0 0 rgba(0, 0, 0, 0.35),
+    inset 4px 4px 0 0 rgba(255, 255, 255, 0.08),
+    8px 8px 0 0 rgba(0, 0, 0, 0.55);
+  border-radius: 4px;
+}
+
+.pixel-btn {
+  font-family: "Press Start 2P", ui-monospace, monospace;
+  background: var(--jl-primary);
+  color: var(--jl-background);
+  border: 4px solid #705300;
+  box-shadow:
+    inset -3px -3px 0 0 rgba(0, 0, 0, 0.35),
+    inset 3px 3px 0 0 rgba(255, 255, 255, 0.3),
+    4px 4px 0 0 rgba(0, 0, 0, 0.7);
+  transition: transform 80ms steps(2), box-shadow 80ms steps(2);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+.pixel-btn:hover:not(:disabled) { transform: translate(-1px, -1px); }
+.pixel-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 3px 3px 0 0 rgba(0, 0, 0, 0.35),
+    inset -3px -3px 0 0 rgba(255, 255, 255, 0.3);
+}
+.pixel-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.neon-text-pink   { color: var(--neon-pink);   text-shadow: 0 0 8px rgba(240, 96, 168, 0.6); }
+.neon-text-cyan   { color: var(--neon-cyan);   text-shadow: 0 0 8px rgba(111, 216, 224, 0.6); }
+.neon-text-yellow { color: var(--neon-yellow); text-shadow: 0 0 8px rgba(240, 216, 120, 0.6); }
+.neon-text-green  { color: var(--neon-green);  text-shadow: 0 0 8px rgba(127, 216, 127, 0.6); }
+.neon-text-red    { color: var(--neon-red);    text-shadow: 0 0 8px rgba(224, 90, 74, 0.6); }
+.neon-text-purple { color: var(--neon-purple); text-shadow: 0 0 8px rgba(154, 95, 208, 0.6); }
+
+@keyframes reel-roll { 0% { transform: translateY(-66%); } 100% { transform: translateY(33%); } }
+.reel-track { display: flex; flex-direction: column; animation: reel-roll 0.18s steps(6, end) infinite; will-change: transform; }
+.reel-track.stopping { animation-duration: 0.36s; }
+.reel-track.stopped { animation: reel-land 0.18s steps(4, end) 1; transform: translateY(0); }
+@keyframes reel-land { 0% { transform: translateY(-18%); } 40% { transform: translateY(8%); } 70% { transform: translateY(-4%); } 100% { transform: translateY(0); } }
+
+@keyframes jackpot-flash { 0%, 100% { filter: brightness(1) saturate(1); } 50% { filter: brightness(1.7) saturate(1.6) hue-rotate(15deg); } }
+.animate-jackpot { animation: jackpot-flash 0.24s steps(3) 6; }
+@keyframes jackpot-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+.animate-jackpot-pulse { animation: jackpot-pulse 0.2s steps(2) 6; }
+
+@keyframes shake-pixel { 0%, 100% { transform: translate(0,0); } 20% { transform: translate(-4px,2px); } 40% { transform: translate(4px,-2px); } 60% { transform: translate(-3px,-3px); } 80% { transform: translate(3px,3px); } }
+.animate-shake { animation: shake-pixel 0.32s steps(5) 1; }
+
+@keyframes lever-pull { 0% { transform: translateY(0) scale(1); } 30% { transform: translateY(4px) scale(0.97); } 100% { transform: translateY(0) scale(1); } }
+.animate-lever { animation: lever-pull 0.24s steps(4) 1; }
+
+@keyframes coin-pop { 0% { transform: translateY(0) scale(1); opacity: 1; } 40% { transform: translateY(-10px) scale(1.15); } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+.animate-coin-pop { animation: coin-pop 0.32s steps(5) 1; }
+
+@keyframes float-up { 0% { transform: translate(-50%,0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(-50%,-80px); opacity: 0; } }
+.animate-float-up { animation: float-up 1.2s steps(20) 1 forwards; }
+
+@keyframes flavor-pop {
+  0%   { transform: translate(-50%,-50%) rotate(-6deg) scale(0.4); opacity: 0; }
+  20%  { transform: translate(-50%,-50%) rotate(-10deg) scale(1.2); opacity: 1; }
+  40%  { transform: translate(-50%,-50%) rotate(-4deg) scale(0.95); opacity: 1; }
+  60%  { transform: translate(-50%,-50%) rotate(-7deg) scale(1.05); opacity: 1; }
+  85%  { transform: translate(-50%,-65%) rotate(-6deg) scale(1); opacity: 1; }
+  100% { transform: translate(-50%,-90%) rotate(-6deg) scale(0.9); opacity: 0; }
+}
+.animate-flavor { animation: flavor-pop 1.6s steps(14) 1 forwards; }
+
+@keyframes log-pop { 0% { transform: translateX(-6px); opacity: 0; } 50% { transform: translateX(2px); opacity: 1; } 100% { transform: translateX(0); opacity: 1; } }
+.animate-log-pop { animation: log-pop 0.18s steps(4) 1; }
+
+@keyframes marquee-lights { 0% { background-position: 0 0; } 100% { background-position: 16px 0; } }
+.marquee-lights {
+  background-image: repeating-linear-gradient(90deg, var(--neon-yellow) 0 4px, transparent 4px 8px, var(--neon-pink) 8px 12px, transparent 12px 16px);
+  animation: marquee-lights 0.5s steps(4) infinite;
+}
+
+.chip {
+  position: relative; width: 100%; aspect-ratio: 1/1; border-radius: 9999px;
+  background: repeating-conic-gradient(from 0deg, var(--chip-color) 0deg 30deg, color-mix(in srgb, black 40%, var(--chip-color)) 30deg 45deg);
+  box-shadow:
+    inset 0 0 0 6px rgba(255, 255, 255, 0.8),
+    inset 0 0 0 10px var(--chip-color),
+    inset 0 0 0 14px rgba(255, 255, 255, 0.8),
+    6px 6px 0 0 rgba(0, 0, 0, 0.7);
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 220ms ease-out;
+  cursor: pointer;
+}
+.chip-hover:hover {
+  transform: translateY(-10px) scale(1.12) rotate(-6deg);
+  animation: chip-wobble 0.9s ease-in-out infinite;
+  box-shadow:
+    inset 0 0 0 6px rgba(255, 255, 255, 0.95),
+    inset 0 0 0 10px var(--chip-color),
+    inset 0 0 0 14px rgba(255, 255, 255, 0.95),
+    14px 18px 0 0 rgba(0, 0, 0, 0.75),
+    0 0 24px 4px color-mix(in srgb, var(--chip-color) 50%, transparent);
+}
+@keyframes chip-wobble {
+  0%, 100% { transform: translateY(-10px) scale(1.12) rotate(-6deg); }
+  50%      { transform: translateY(-12px) scale(1.14) rotate(6deg); }
+}
+.chip:active { transform: translateY(-4px) scale(1.05) rotate(0deg); animation: none; }
+.chip-selected {
+  transform: translateY(-6px) scale(1.08);
+  box-shadow:
+    inset 0 0 0 6px white, inset 0 0 0 10px var(--chip-color), inset 0 0 0 14px white,
+    10px 12px 0 0 rgba(0, 0, 0, 0.7), 0 0 30px 6px color-mix(in srgb, var(--chip-color) 70%, transparent);
+}
+.chip-inner {
+  position: absolute; inset: 14%; border-radius: 9999px; background: var(--jl-card);
+  border: 3px dashed rgba(255, 255, 255, 0.3);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0.5rem; text-align: center;
+}
+.chip-name {
+  padding: 2px 6px; background: rgba(0, 0, 0, 0.7); border-radius: 2px;
+  text-shadow: 1px 1px 0 black, -1px -1px 0 black, 1px -1px 0 black, -1px 1px 0 black;
+}
+
+@keyframes overlay-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes panel-in { 0% { transform: translateY(20px) scale(0.96); opacity: 0; } 60% { transform: translateY(-4px) scale(1.01); opacity: 1; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+.animate-overlay-in { animation: overlay-in 0.18s steps(4) 1; }
+.animate-panel-in { animation: panel-in 0.32s steps(6) 1; }
+
+@keyframes progress-shine { 0% { background-position: 0 0; } 100% { background-position: 24px 0; } }
+.progress-fill {
+  background-image: repeating-linear-gradient(45deg, var(--neon-green) 0 8px, color-mix(in srgb, black 20%, var(--neon-green)) 8px 16px);
+  animation: progress-shine 0.6s steps(6) infinite;
+}
+
+.slot-cell { background: var(--jl-background); border: 2px solid rgba(0, 0, 0, 0.4); }
+
+/* Combo chip jump-to-center animation.
+ * The chip flies from its starting position to the screen center, scales up,
+ * holds, then fades. Uses CSS custom props --jx / --jy for the start offset
+ * (set inline per chip = element rect relative to viewport center). */
+@keyframes combo-jump {
+  0%   { transform: translate(calc(var(--jx) - 50%), calc(var(--jy) - 50%)) scale(0.9) rotate(0deg); opacity: 0; }
+  8%   { transform: translate(calc(var(--jx) - 50%), calc(var(--jy) - 50%)) scale(1.05) rotate(-4deg); opacity: 1; }
+  45%  { transform: translate(-50%, -50%) scale(2.6) rotate(-14deg); opacity: 1; filter: drop-shadow(0 0 32px var(--chip-color)) brightness(1.4); }
+  55%  { transform: translate(-50%, -50%) scale(2.4) rotate(10deg); opacity: 1; }
+  70%  { transform: translate(-50%, -50%) scale(2.7) rotate(-6deg); opacity: 1; filter: drop-shadow(0 0 40px var(--chip-color)) brightness(1.5); }
+  85%  { transform: translate(-50%, -50%) scale(2.5) rotate(2deg); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(0.2) rotate(0deg); opacity: 0; }
+}
+.combo-flyer {
+  position: fixed; left: 50%; top: 50%;
+  width: 140px; height: 140px;
+  pointer-events: none; z-index: 60;
+  opacity: 0;
+  animation: combo-jump 1.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  filter: drop-shadow(0 0 24px var(--chip-color));
+}
+
+@keyframes combo-flash {
+  0%, 100% { opacity: 0; }
+  20%, 60% { opacity: 0.55; }
+}
+.combo-flash {
+  position: fixed; inset: 0; pointer-events: none; z-index: 55;
+  background: radial-gradient(circle at center, var(--chip-color), transparent 60%);
+  mix-blend-mode: screen;
+  animation: combo-flash 0.5s ease-out forwards;
+}
+
+/* ===== Surge: Bite VFX ===== */
+@keyframes bite-chomp {
+  0%   { transform: scale(1) rotate(0); filter: none; }
+  20%  { transform: scale(1.25) rotate(-6deg); filter: brightness(1.6) drop-shadow(0 0 18px var(--neon-pink)); }
+  45%  { transform: scale(0.7) rotate(8deg); filter: brightness(2) drop-shadow(0 0 24px var(--neon-red)); }
+  70%  { transform: scale(1.15) rotate(-3deg); filter: brightness(1.4); }
+  100% { transform: scale(1) rotate(0); filter: none; }
+}
+.bite-fx { animation: bite-chomp 0.7s steps(8) 1; }
+
+.bite-target {
+  cursor: crosshair;
+  outline: 3px dashed var(--neon-pink);
+  outline-offset: -3px;
+  animation: bite-pulse 0.6s ease-in-out infinite alternate;
+}
+@keyframes bite-pulse {
+  from { box-shadow: inset 0 0 0 0 transparent, 0 0 0 0 transparent; }
+  to   { box-shadow: inset 0 0 24px 4px rgba(255,47,181,0.5), 0 0 24px 4px rgba(255,47,181,0.6); }
+}
+
+@keyframes bite-mark {
+  0%   { transform: translate(-50%, -50%) scale(0.2) rotate(-30deg); opacity: 0; }
+  30%  { transform: translate(-50%, -50%) scale(1.6) rotate(10deg); opacity: 1; }
+  70%  { transform: translate(-50%, -50%) scale(1.3) rotate(-6deg); opacity: 1; }
+  100% { transform: translate(-50%, -110%) scale(1) rotate(0); opacity: 0; }
+}
+.bite-mark {
+  position: absolute; left: 50%; top: 50%; pointer-events: none; z-index: 5;
+  font-family: "Press Start 2P", monospace; font-size: 1.5rem;
+  color: var(--neon-pink);
+  text-shadow: 2px 2px 0 black, -2px -2px 0 black, 2px -2px 0 black, -2px 2px 0 black, 0 0 18px var(--neon-pink);
+  animation: bite-mark 0.8s steps(8) 1 forwards;
+}
+
+/* ===== Surge classifier badge ===== */
+.surge-badge {
+  display: inline-block;
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  padding: 2px 5px;
+  background: var(--neon-pink);
+  color: black;
+  border: 2px solid black;
+  text-shadow: none;
+  letter-spacing: 0.05em;
+  box-shadow: 2px 2px 0 0 rgba(0,0,0,0.7);
+}
+.passive-badge {
+  display: inline-block;
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  padding: 2px 5px;
+  background: var(--neon-cyan);
+  color: black;
+  border: 2px solid black;
+  text-shadow: none;
+  letter-spacing: 0.05em;
+  box-shadow: 2px 2px 0 0 rgba(0,0,0,0.7);
+}
+
+.surge-used { filter: grayscale(0.85) brightness(0.5); pointer-events: none; }
+.surge-ready {
+  animation: surge-ready-pulse 1.2s ease-in-out infinite;
+}
+@keyframes surge-ready-pulse {
+  0%, 100% { filter: brightness(1) drop-shadow(0 0 4px var(--chip-color)); }
+  50%      { filter: brightness(1.3) drop-shadow(0 0 18px var(--chip-color)); }
+}
+
+/* Overwrite chip: the sprite IS the chip — strip all round-chip styling
+ * from the parent .chip when it contains a bare image face. Unique to
+ * the Overwrite ability only. */
+.chip:has(> .chip-image-bare) {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  aspect-ratio: 1/1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.chip:has(> .chip-image-bare):hover {
+  box-shadow: none;
+  animation: none;
+  transform: translateY(-6px) scale(1.06);
+}
+.chip-image-bare {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  image-rendering: pixelated;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(4px 4px 0 rgba(0, 0, 0, 0.7));
+}
+
+/* Music "now playing" label */
+.music-label {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 60;
+  padding: 8px 14px;
+  background: rgba(0, 0, 0, 0.85);
+  border: 2px solid var(--neon-yellow, #ffd60a);
+  color: #fff;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  border-radius: 4px;
+  box-shadow: 0 0 12px rgba(255, 214, 10, 0.4);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  pointer-events: none;
+  max-width: 70vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.music-label[data-show="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+.music-label-name {
+  color: var(--neon-yellow, #ffd60a);
+  margin-left: 4px;
+}
