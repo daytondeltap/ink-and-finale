@@ -154,6 +154,14 @@ const COMBOS: Combo[] = [
     description: "When a reel loses while Hallucination is active, gain +5% protection (loss reduced).",
     surgeCombo: true,
   },
+  {
+    id: "underverse",
+    name: "Underverse",
+    parts: ["inkingmistake", "overwrite"],
+    flavor: "This is the Underverse.",
+    description: "Once both Inking Mistake and Overwrite are activated, the next 3 reels nullify all negative effects.",
+    surgeCombo: true,
+  },
 ];
 
 // Special combo overrides (exact reel sequence). Returned mult is paid as wager * mult.
