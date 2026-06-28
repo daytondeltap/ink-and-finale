@@ -60,7 +60,9 @@ type AbilityId =
   | "winnerstayson"
   | "playinggod"
   | "overwrite"
-  | "quantum";
+  | "quantum"
+  | "inkingmistake"
+  | "finale";
 
 interface Ability {
   id: AbilityId;
