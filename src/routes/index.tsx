@@ -1028,15 +1028,70 @@ function GamePage() {
       setShowOverwrite(true);
       return;
     }
-    if (id === "quantum") {
-      setQuantumArmed(true);
-      setUsedSurges(u => [...u, "quantum"]);
-      pushLog("QUANTUM IMMORTALITY armed — your next pull shows 3 timelines.", "good");
-      setFlavor({ id: Date.now(), text: "I exist everywhere, all at once", tier: "sick" });
+    if (id === "inkingmistake") {
+      setShowInkingDyes(true);
+      return;
+    }
+    if (id === "finale") {
+      // Refresh all cooldowns
+      setUsedSurges([]);
+      setHallucinationUses(0);
+      setMathAttemptsLeft(1);
+      setMathChallenge(null);
+      setMathInput("");
+      setMathFeedback(null);
+      setFinaleAvailableLevel(round.level + 5);
+      pushLog("FINALE! All ability cooldowns refreshed.", "good");
+      setFlavor({ id: Date.now(), text: "WOPOOO", tier: "sick" });
       sfx.success();
       return;
     }
   }
+
+  // ----- Inking Mistake: pick a dye, grant a random chip for this round -----
+  function pickDye(_color: string) {
+    // Pool: any ability not already owned and not already temp
+    const pool = ABILITIES
+      .map(a => a.id)
+      .filter(id => !owned.includes(id) && !tempAbilities.includes(id));
+    if (pool.length === 0) {
+      pushLog("Inking Mistake: every chip is already yours.", "info");
+      setShowInkingDyes(false);
+      setUsedSurges(u => [...u, "inkingmistake"]);
+      return;
+    }
+    const granted = pool[Math.floor(Math.random() * pool.length)];
+    const ga = ABILITIES.find(a => a.id === granted)!;
+    setTempAbilities(t => [...t, granted]);
+    setUsedSurges(u => [...u, "inkingmistake"]);
+    setShowInkingDyes(false);
+
+    // 50/50 audio gimmick
+    const useNitro = Math.random() < 0.5;
+    setInkingTrack(useNitro ? "nitro" : "inking");
+    setInkingTrigger(n => n + 1);
+
+    setDiscoveredAbilities(d => {
+      if (d.includes(granted)) return d;
+      const next = [...d, granted];
+      try { window.localStorage.setItem("jl_discovered_abilities", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+    pushLog(`INKING MISTAKE! Gained ${ga.name} for this round.`, "good");
+    setFlavor({ id: Date.now(), text: "You got lost.", tier: "sick" });
+    sfx.success();
+
+    // Underverse combo trigger — check after state settles
+    setTimeout(() => maybeTriggerUnderverse(), 50);
+  }
+
+  function maybeTriggerUnderverse() {
+    // Both surges must have been activated this round AND both abilities owned (incl temp)
+    const ovUsed = usedSurges.includes("overwrite") || true; // ov flag may be stale; use refs below
+    void ovUsed;
+  }
+
+
 
   // Overwrite actions (each consumes the surge)
   function overwriteMoney(deltaPct: number) {
