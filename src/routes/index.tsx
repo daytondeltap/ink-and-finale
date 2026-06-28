@@ -632,6 +632,11 @@ function GamePage() {
     setDisabledSlot(null);
     setQuantumArmed(false);
     setQuantumSims(null);
+    // Inking Mistake / Underverse round resets
+    setTempAbilities([]);
+    setShowInkingDyes(false);
+    setUnderverseReels(0);
+    setUnderverseTriggered(false);
     setPhase("play");
 
     if (bosses.length > 0) {
