@@ -994,6 +994,10 @@ function GamePage() {
 
     // Hallucination only lasts for one spin
     if (hallucinationActive) setHallucinationActive(false);
+    // Underverse: each spin (not a Bite re-settle) consumes one charge
+    if (underverseReels > 0 && !opts?.isBite) {
+      setUnderverseReels(n => Math.max(0, n - 1));
+    }
     // Overwrite disabled slot only lasts one spin
     if (disabledSlot !== null && !opts?.isBite) setDisabledSlot(null);
     // Quantum consumed
