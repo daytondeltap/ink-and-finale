@@ -100,7 +100,7 @@ const ABILITIES: Ability[] = [
 ];
 
 // ---------- Combos ----------
-type ComboId = "invdet" | "creative" | "deadringer" | "upthegame" | "disciplined" | "probablyhigh";
+type ComboId = "invdet" | "creative" | "deadringer" | "upthegame" | "disciplined" | "probablyhigh" | "underverse";
 interface Combo {
   id: ComboId;
   name: string;
