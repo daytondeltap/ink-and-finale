@@ -1595,7 +1595,7 @@ function GamePage() {
                 </div>
               )}
             </div>
-            {owned.length === 0 ? (
+            {owned.length === 0 && tempAbilities.length === 0 ? (
               <p className="font-display text-base text-muted-foreground">No chips yet. Beat a round to shop.</p>
             ) : (
               <div className="grid grid-cols-3 gap-3 md:grid-cols-5">
