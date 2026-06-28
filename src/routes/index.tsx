@@ -481,10 +481,12 @@ function GamePage() {
   }, [reelCount]);
 
 
-  const has = (id: AbilityId) => owned.includes(id) && disabledAbility !== id;
+  const has = (id: AbilityId) =>
+    (owned.includes(id) || tempAbilities.includes(id)) && disabledAbility !== id;
   const hasCombo = (c: Combo) => has(c.parts[0]) && has(c.parts[1]);
   const surgeUsed = (id: AbilityId) => {
     if (id === "hallucination") return hallucinationUses >= 2;
+    if (id === "finale") return round.level < finaleAvailableLevel;
     return usedSurges.includes(id);
   };
   const bossActive = (id: BossId) => activeBosses.includes(id);
