@@ -2116,17 +2116,31 @@ function GamePage() {
                   className="group flex flex-col items-center gap-1 transition-transform hover:-translate-y-1"
                   style={{ background: "transparent", border: "none", cursor: "pointer" }}
                 >
-                  <div
-                    style={{
-                      width: 28,
-                      height: 56,
-                      background: d.color,
-                      border: "3px solid #fff",
-                      borderRadius: 4,
-                      boxShadow: `0 0 18px ${d.color}, inset 0 -10px 0 rgba(0,0,0,0.35)`,
-                      imageRendering: "pixelated",
-                    }}
-                  />
+                  <svg
+                    width="56"
+                    height="96"
+                    viewBox="0 0 7 12"
+                    shapeRendering="crispEdges"
+                    style={{ imageRendering: "pixelated", filter: `drop-shadow(0 0 4px ${d.color})` }}
+                  >
+                    {/* cap */}
+                    <rect x="2" y="0" width="3" height="1" fill="#e5e7eb" />
+                    <rect x="2" y="1" width="3" height="1" fill="#9ca3af" />
+                    {/* neck */}
+                    <rect x="3" y="2" width="1" height="1" fill="#ffffff" />
+                    {/* bottle outline */}
+                    <rect x="1" y="3" width="5" height="1" fill="#ffffff" />
+                    <rect x="0" y="4" width="1" height="7" fill="#ffffff" />
+                    <rect x="6" y="4" width="1" height="7" fill="#ffffff" />
+                    <rect x="1" y="11" width="5" height="1" fill="#ffffff" />
+                    {/* liquid */}
+                    <rect x="1" y="4" width="5" height="7" fill={d.color} />
+                    {/* highlight */}
+                    <rect x="1" y="4" width="1" height="5" fill="#ffffff" fillOpacity="0.45" />
+                    {/* shadow at bottom */}
+                    <rect x="1" y="10" width="5" height="1" fill="#000000" fillOpacity="0.35" />
+                  </svg>
+
                   <span className="font-pixel text-[10px]" style={{ color: d.color }}>{d.name.toUpperCase()}</span>
                 </button>
               ))}
