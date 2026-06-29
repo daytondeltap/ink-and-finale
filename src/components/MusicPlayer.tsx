@@ -54,6 +54,14 @@ export function MusicPlayer({
   const [showLabel, setShowLabel] = useState(false);
   const labelTimer = useRef<number | null>(null);
 
+  // Beat-reactive vignette
+  const vignetteRef = useRef<HTMLDivElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const smoothRef = useRef(0);
+
   function announce(track: Track) {
     setCurrent(track);
     setShowLabel(true);
@@ -61,13 +69,61 @@ export function MusicPlayer({
     labelTimer.current = window.setTimeout(() => setShowLabel(false), 5000);
   }
 
+  function ensureAnalyser() {
+    const a = audioRef.current;
+    if (!a || audioCtxRef.current) return;
+    try {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new Ctx();
+      const src = ctx.createMediaElementSource(a);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.6;
+      src.connect(analyser);
+      analyser.connect(ctx.destination);
+      audioCtxRef.current = ctx;
+      sourceRef.current = src;
+      analyserRef.current = analyser;
+      startVignetteLoop();
+    } catch {
+      /* CORS or unsupported — silently ignore */
+    }
+  }
+
+  function startVignetteLoop() {
+    const analyser = analyserRef.current;
+    if (!analyser) return;
+    const bins = new Uint8Array(analyser.frequencyBinCount);
+    const tick = () => {
+      analyser.getByteFrequencyData(bins);
+      // Low-end bass energy (~first ~6 bins of 128 ≈ 0-260Hz at 44.1kHz)
+      let sum = 0;
+      const N = Math.min(8, bins.length);
+      for (let i = 0; i < N; i++) sum += bins[i];
+      const avg = sum / N / 255; // 0..1
+      // Smooth with quick attack, slow decay
+      const prev = smoothRef.current;
+      const target = avg;
+      const next = target > prev ? prev + (target - prev) * 0.6 : prev + (target - prev) * 0.12;
+      smoothRef.current = next;
+      const el = vignetteRef.current;
+      if (el) el.style.setProperty("--beat", next.toFixed(3));
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
   function playTrack(track: Track) {
     const a = audioRef.current;
     if (!a) return;
+    a.crossOrigin = "anonymous";
     a.src = track.url;
     a.volume = 0.4;
     announce(track);
-    a.play().catch(() => { /* autoplay blocked; will retry on user gesture */ });
+    a.play().then(() => {
+      ensureAnalyser();
+      if (audioCtxRef.current?.state === "suspended") audioCtxRef.current.resume().catch(() => {});
+    }).catch(() => { /* autoplay blocked; will retry on user gesture */ });
   }
 
   function nextFromPlaylist() {
@@ -75,6 +131,34 @@ export function MusicPlayer({
     idxRef.current = (idxRef.current + 1) % order.length;
     if (idxRef.current === 0) orderRef.current = shuffle(PLAYLIST);
     playTrack(orderRef.current[idxRef.current]);
+  }
+
+  function prevFromPlaylist() {
+    const order = orderRef.current;
+    idxRef.current = (idxRef.current - 1 + order.length) % order.length;
+    playTrack(orderRef.current[idxRef.current]);
+  }
+
+  function handleSkip() {
+    if (!startedRef.current) startedRef.current = true;
+    nextFromPlaylist();
+  }
+
+  function handleRewind() {
+    const a = audioRef.current;
+    if (!a) return;
+    // If we're more than 3s into the track, restart it. Otherwise go to previous.
+    if (a.currentTime > 3 || !startedRef.current) {
+      if (!startedRef.current) {
+        startedRef.current = true;
+        playTrack(orderRef.current[idxRef.current]);
+        return;
+      }
+      a.currentTime = 0;
+      a.play().catch(() => {});
+    } else {
+      prevFromPlaylist();
+    }
   }
 
   // Start playback on first user gesture (autoplay policy).
@@ -91,6 +175,7 @@ export function MusicPlayer({
     return () => {
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
 
@@ -121,12 +206,79 @@ export function MusicPlayer({
   return (
     <>
       <audio ref={audioRef} onEnded={handleEnded} preload="auto" />
+
+      {/* Beat-reactive vignette overlay */}
+      <div
+        ref={vignetteRef}
+        aria-hidden="true"
+        style={{
+          position: "fixed",
+          inset: 0,
+          pointerEvents: "none",
+          zIndex: 40,
+          // Very light edge-only vignette; opacity pulses with the beat.
+          background:
+            "radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(0,0,0,0.55) 100%)",
+          opacity: "calc(0.25 + var(--beat, 0) * 0.75)",
+          mixBlendMode: "multiply",
+          transition: "opacity 60ms linear",
+        }}
+      />
+
       <div
         className="music-label font-pixel"
         data-show={showLabel ? "true" : "false"}
       >
         {current ? <>♪ Playing: <span className="music-label-name">{current.name}</span></> : null}
       </div>
+
+      {/* Skip / Rewind controls */}
+      <div
+        className="music-controls font-pixel"
+        style={{
+          position: "fixed",
+          bottom: 12,
+          right: 12,
+          zIndex: 50,
+          display: "flex",
+          gap: 6,
+        }}
+      >
+        <button
+          type="button"
+          onClick={handleRewind}
+          aria-label="Rewind / Previous track"
+          title="Rewind / Previous"
+          style={btnStyle}
+        >
+          ⏮
+        </button>
+        <button
+          type="button"
+          onClick={handleSkip}
+          aria-label="Skip to next track"
+          title="Skip"
+          style={btnStyle}
+        >
+          ⏭
+        </button>
+      </div>
     </>
   );
 }
+
+const btnStyle: React.CSSProperties = {
+  width: 36,
+  height: 36,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: "rgba(0,0,0,0.55)",
+  color: "#fff",
+  border: "2px solid rgba(255,255,255,0.35)",
+  borderRadius: 6,
+  cursor: "pointer",
+  fontSize: 16,
+  lineHeight: 1,
+  imageRendering: "pixelated",
+};
