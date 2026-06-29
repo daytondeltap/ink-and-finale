@@ -1221,6 +1221,7 @@ function GamePage() {
 
   // ----- Inking Mistake: pick a dye, grant a random chip for this round -----
   function pickDye(_color: string) {
+    captureSnapshot("Inking Mistake");
     // Pool: any ability not already owned and not already temp
     const pool = ABILITIES
       .map(a => a.id)
@@ -1253,13 +1254,9 @@ function GamePage() {
     sfx.success();
   }
 
-
-
-
-
-
   // Overwrite actions (each consumes the surge)
   function overwriteMoney(deltaPct: number) {
+    captureSnapshot("Overwrite (Money)");
     const change = Math.floor(money * (deltaPct / 100));
     setMoney(m => Math.max(0, m + change));
     setUsedSurges(u => [...u, "overwrite"]);
@@ -1268,6 +1265,7 @@ function GamePage() {
     sfx.success();
   }
   function overwriteGoal(deltaPct: number) {
+    captureSnapshot("Overwrite (Goal)");
     setRound(r => ({ ...r, goal: Math.max(1, Math.floor(r.goal * (1 + deltaPct / 100))) }));
     setUsedSurges(u => [...u, "overwrite"]);
     setShowOverwrite(false);
@@ -1275,6 +1273,7 @@ function GamePage() {
     sfx.success();
   }
   function overwriteDisableSlot(idx: number) {
+    captureSnapshot("Overwrite (Slot)");
     setDisabledSlot(idx);
     setUsedSurges(u => [...u, "overwrite"]);
     setShowOverwrite(false);
@@ -1285,6 +1284,7 @@ function GamePage() {
   // Quantum: player picks an outcome from the 3 simulations
   function quantumPick(idx: number) {
     if (!quantumSims) return;
+    captureSnapshot("Quantum Spin");
     const chosen = quantumSims[idx];
     const allPositive = quantumSims.every(isPositiveOutcome);
     const qMult = allPositive ? 4 : 1;
@@ -1296,6 +1296,7 @@ function GamePage() {
     if (allPositive) pushLog("QUANTUM 4x! All timelines positive.", "good");
     runReelAnimation(chosen, () => settleSpin(chosen, { quantumMult: qMult }), qMult);
   }
+
 
 
   function submitMath() {
