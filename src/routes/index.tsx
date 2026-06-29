@@ -9,6 +9,7 @@ import sprayA4 from "@/assets/jsr-spray-4.mp3.asset.json";
 import successA from "@/assets/jsr-success.mp3.asset.json";
 import cancelA from "@/assets/jsr-cancel.mp3.asset.json";
 import overwriteBtnAsset from "@/assets/overwrite-btn.png.asset.json";
+import resetBtnAsset from "@/assets/reset-btn.png.asset.json";
 import { MusicPlayer } from "@/components/MusicPlayer";
 
 function ChipFace({ id, name, color }: { id: string; name: string; color: string }) {
@@ -22,6 +23,16 @@ function ChipFace({ id, name, color }: { id: string; name: string; color: string
       />
     );
   }
+  if (id === "reset") {
+    return (
+      <img
+        className="chip-image-bare"
+        src={resetBtnAsset.url}
+        alt={name}
+        draggable={false}
+      />
+    );
+  }
   return (
     <div className="chip-inner">
       <div className="chip-name font-pixel text-[8px] leading-tight" style={{ color }}>
@@ -30,6 +41,7 @@ function ChipFace({ id, name, color }: { id: string; name: string; color: string
     </div>
   );
 }
+
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -62,7 +74,10 @@ type AbilityId =
   | "overwrite"
   | "quantum"
   | "inkingmistake"
-  | "finale";
+  | "finale"
+  | "reset"
+  | "refraction";
+
 
 interface Ability {
   id: AbilityId;
@@ -97,7 +112,11 @@ const ABILITIES: Ability[] = [
   { id: "quantum",       name: "Quantum Immortality",description: "Simulate 3 outcomes of your next spin and pick one. If ALL outcomes are positive, payout is 4x.", quote: "I exist everywhere, all at once", color: "var(--neon-cyan)", kind: "surge", rarity: "mythical", cost: 50 },
   { id: "inkingmistake", name: "Inking Mistake",     description: "Summon 7 dyes — pick one to gain a random chip (any rarity) for this round only. One use per round.", quote: "You got lost.", color: "var(--neon-purple)", kind: "surge", rarity: "mythical", cost: 50 },
   { id: "finale",        name: "Finale",             description: "Refresh ALL ability cooldowns instantly. Usable once every 5 rounds.", quote: "WOPOOO", color: "var(--neon-yellow)", kind: "surge", rarity: "mythical", cost: 50 },
+  { id: "reset",         name: "Reset",              description: "Undo your last action — restoring money, credits, and refreshing any ability used.", quote: "Maybe it's time", color: "var(--neon-yellow)", kind: "surge", rarity: "mythical", cost: 50 },
+  // ---- Regular passive (added) ----
+  { id: "refraction",    name: "Refraction",         description: "Each reel, one stat (luck, payout, credits, cashback, wager refund) gets a random buff.", quote: "Can't be too random huh,", color: "var(--neon-cyan)", kind: "passive" },
 ];
+
 
 // ---------- Combos ----------
 type ComboId = "invdet" | "creative" | "deadringer" | "upthegame" | "disciplined" | "probablyhigh" | "underverse";
@@ -428,6 +447,33 @@ function GamePage() {
   const reelCount = 3 + addedSlots;
   const [underverseTriggered, setUnderverseTriggered] = useState(false);
 
+  // Refraction: per-spin random buff
+  type RefractionBuff = "luck" | "mult" | "credit" | "cashback" | "wagerback";
+  const REFRACTION_BUFFS: RefractionBuff[] = ["luck", "mult", "credit", "cashback", "wagerback"];
+  const REFRACTION_LABEL: Record<RefractionBuff, string> = {
+    luck: "+15% Jackpot Luck",
+    mult: "+50% Payout",
+    credit: "+2 Credits on Win",
+    cashback: "Losses ÷ 2",
+    wagerback: "Wager Refund on Loss",
+  };
+  const [refractionLast, setRefractionLast] = useState<RefractionBuff | null>(null);
+
+  // Reset: snapshot of state taken before each undoable action
+  interface ResetSnapshot {
+    money: number; credits: number; wager: number; reels: number[];
+    round: RoundState; usedSurges: AbilityId[];
+    hallucinationUses: number; hallucinationActive: boolean; mathBoostActive: boolean;
+    dgPenalty: number; spinsThisRound: number;
+    addedSlots: number; disabledSlot: number | null; quantumArmed: boolean;
+    pickedDigit: number | null; jackpotBoost: number; protectedRounds: number; extraLives: number;
+    tempAbilities: AbilityId[]; refractionLast: RefractionBuff | null;
+    lastSpinPreMoney: number | null; lastSpinFinal: number[] | null; lastSpinWager: number | null;
+    label: string;
+  }
+  const [resetSnapshot, setResetSnapshot] = useState<ResetSnapshot | null>(null);
+
+
   // Underverse combo: when both Inking Mistake AND Overwrite have been used this round, arm 3 reels of negativity-null.
   useEffect(() => {
     if (underverseTriggered) return;
@@ -707,8 +753,9 @@ function GamePage() {
   }
 
   // ----- Spin generation helpers -----
-  function genFinal(): number[] {
-    const isJackpot = Math.random() < effJackpotChance;
+  function genFinal(extraLuck = 0): number[] {
+    const effLuck = Math.max(0.01, Math.min(0.95, effJackpotChance + extraLuck));
+    const isJackpot = Math.random() < effLuck;
     const isSpecial670 = !isJackpot && reelCount === 3 && Math.random() < 0.06;
     let final: number[];
     if (isJackpot) {
@@ -724,6 +771,43 @@ function GamePage() {
     if (savedSlot && savedSlot.index < reelCount) final[savedSlot.index] = savedSlot.value;
     return final;
   }
+
+  // ---- Reset snapshot helpers ----
+  function captureSnapshot(label: string) {
+    setResetSnapshot({
+      money, credits, wager, reels: [...reels], round,
+      usedSurges: [...usedSurges],
+      hallucinationUses, hallucinationActive, mathBoostActive,
+      dgPenalty, spinsThisRound,
+      addedSlots, disabledSlot, quantumArmed,
+      pickedDigit, jackpotBoost, protectedRounds, extraLives,
+      tempAbilities: [...tempAbilities],
+      refractionLast,
+      lastSpinPreMoney, lastSpinFinal: lastSpinFinal ? [...lastSpinFinal] : null, lastSpinWager,
+      label,
+    });
+  }
+  function applyReset() {
+    const s = resetSnapshot;
+    if (!s) { pushLog("Nothing to Reset.", "bad"); return; }
+    setMoney(s.money); setCredits(s.credits); setWager(s.wager); setReels(s.reels); setRound(s.round);
+    // Restore usedSurges (the ability that was used is refreshed), then mark reset itself used.
+    setUsedSurges([...s.usedSurges, "reset"]);
+    setHallucinationUses(s.hallucinationUses); setHallucinationActive(s.hallucinationActive);
+    setMathBoostActive(s.mathBoostActive);
+    setDgPenalty(s.dgPenalty); setSpinsThisRound(s.spinsThisRound);
+    setAddedSlots(s.addedSlots); setDisabledSlot(s.disabledSlot); setQuantumArmed(s.quantumArmed);
+    setPickedDigit(s.pickedDigit); setJackpotBoost(s.jackpotBoost);
+    setProtectedRounds(s.protectedRounds); setExtraLives(s.extraLives);
+    setTempAbilities(s.tempAbilities); setRefractionLast(s.refractionLast);
+    setLastSpinPreMoney(s.lastSpinPreMoney); setLastSpinFinal(s.lastSpinFinal); setLastSpinWager(s.lastSpinWager);
+    setFloater(null); setLastJackpot(null);
+    pushLog(`RESET! Undid "${s.label}".`, "good");
+    setFlavor({ id: Date.now(), text: "Maybe it's time", tier: "sick" });
+    setResetSnapshot(null);
+    sfx.success();
+  }
+
 
   function isPositiveOutcome(final: number[]): boolean {
     const activeIdx = final.map((_, i) => i).filter(i => i !== disabledSlot);
@@ -748,15 +832,29 @@ function GamePage() {
       return;
     }
 
+    captureSnapshot("Spin");
+
+    // Refraction passive: pick a random buff for this reel
+    let buff: RefractionBuff | null = null;
+    if (has("refraction")) {
+      buff = REFRACTION_BUFFS[Math.floor(Math.random() * REFRACTION_BUFFS.length)];
+      setRefractionLast(buff);
+      pushLog(`REFRACTION: ${REFRACTION_LABEL[buff]}`, "good");
+    } else {
+      setRefractionLast(null);
+    }
+
     setSpinning(true);
     setSpinsThisRound(n => n + 1);
     setLastJackpot(null);
 
-    const final = genFinal();
+    const extraLuck = buff === "luck" ? 0.15 : 0;
+    const final = genFinal(extraLuck);
     if (savedSlot) setSavedSlot(null);
 
-    runReelAnimation(final, () => settleSpin(final));
+    runReelAnimation(final, () => settleSpin(final, { refraction: buff }));
   }
+
 
   function runReelAnimation(final: number[], onDone: () => void, quantumMult = 1) {
     setLeverPull(n => n + 1);
@@ -802,12 +900,14 @@ function GamePage() {
   }
 
 
-  function settleSpin(final: number[], opts?: { overrideMoney?: number; skipStacks?: boolean; isBite?: boolean; quantumMult?: number }) {
+  function settleSpin(final: number[], opts?: { overrideMoney?: number; skipStacks?: boolean; isBite?: boolean; quantumMult?: number; refraction?: RefractionBuff | null }) {
     const baseMoney = opts?.overrideMoney ?? money;
     const skipStacks = !!opts?.skipStacks;
     const qMult = opts?.quantumMult ?? 1;
+    const refr = opts?.refraction ?? null;
     let newMoney = baseMoney - wager;
     let delta = 0;
+
 
     // Active reels (excluding the slot disabled by Overwrite for this spin)
     const activeIdx = final.map((_, i) => i).filter(i => i !== disabledSlot);
@@ -945,8 +1045,19 @@ function GamePage() {
       }
 
 
+      // REFRACTION: cashback / wagerback on loss
+      if (refr === "cashback" && totalLoss > 0) {
+        totalLoss *= 0.5;
+        pushLog("REFRACTION: cashback halved your loss.", "good");
+      }
+      if (refr === "wagerback" && totalLoss > 0) {
+        totalLoss = Math.max(0, totalLoss - wager);
+        pushLog("REFRACTION: wager refunded.", "good");
+      }
+
       newMoney = baseMoney - totalLoss;
       delta = -totalLoss;
+
       if (totalLoss > 0) setShake(n => n + 1);
       // Winner Stays On: any reel loss wipes added slots
       if (totalLoss > 0 && addedSlots > 0 && !skipStacks) {
@@ -962,7 +1073,20 @@ function GamePage() {
       pushLog(`${nearMiss ? "Near miss" : "Lost"}. ${totalLoss > 0 ? `-${fmt(totalLoss)}` : "no loss"} (${final.join(" ")})`, totalLoss > 0 ? "bad" : "info");
     }
 
+    // REFRACTION: mult / credit buffs on wins
+    if (refr === "mult" && delta > 0) {
+      const bonus = delta * 0.5;
+      newMoney += bonus;
+      delta += bonus;
+      pushLog(`REFRACTION: +50% payout (+${fmt(bonus)}).`, "good");
+    }
+    if (refr === "credit" && delta > 0) {
+      setCredits(c => c + 2);
+      pushLog("REFRACTION: +2 credits.", "good");
+    }
+
     // Playing God: free credit when chosen slot matches chosen digit
+
     if (has("playinggod") && pgSlot !== null && pgDigit !== null && pgSlot < final.length && final[pgSlot] === pgDigit) {
       setCredits(c => c + 1);
       pushLog(`PLAYING GOD! Slot ${pgSlot + 1} = ${pgDigit}. +1 credit.`, "good");
@@ -1032,6 +1156,14 @@ function GamePage() {
   // ----- Surge activation -----
   function activateSurge(id: AbilityId) {
     if (!has(id) || surgeUsed(id) || spinning || phase !== "play") return;
+    if (id === "reset") {
+      if (!resetSnapshot) {
+        pushLog("RESET: no action to undo yet.", "bad");
+        return;
+      }
+      applyReset();
+      return;
+    }
     if (id === "bite") {
       if (!lastSpinFinal || lastSpinPreMoney === null) {
         pushLog("Bite needs a spin first.", "bad");
@@ -1043,6 +1175,7 @@ function GamePage() {
     }
     if (id === "basics") {
       const comboDisc = COMBOS.find(c => c.id === "disciplined")!;
+      captureSnapshot("Basics In Behavior");
       setMathAttemptsLeft(hasCombo(comboDisc) ? 2 : 1);
       setMathChallenge(pickMathProblem());
       setMathInput("");
@@ -1051,6 +1184,7 @@ function GamePage() {
     }
     if (id === "hallucination") {
       if (hallucinationUses >= 2) return;
+      captureSnapshot("Hallucination");
       setHallucinationActive(true);
       setHallucinationUses(u => u + 1);
       const remaining = 2 - (hallucinationUses + 1);
@@ -1060,7 +1194,6 @@ function GamePage() {
       return;
     }
     if (id === "overwrite") {
-
       setShowOverwrite(true);
       return;
     }
@@ -1069,6 +1202,7 @@ function GamePage() {
       return;
     }
     if (id === "finale") {
+      captureSnapshot("Finale");
       // Refresh all cooldowns
       setUsedSurges([]);
       setHallucinationUses(0);
@@ -1084,8 +1218,10 @@ function GamePage() {
     }
   }
 
+
   // ----- Inking Mistake: pick a dye, grant a random chip for this round -----
   function pickDye(_color: string) {
+    captureSnapshot("Inking Mistake");
     // Pool: any ability not already owned and not already temp
     const pool = ABILITIES
       .map(a => a.id)
@@ -1118,13 +1254,9 @@ function GamePage() {
     sfx.success();
   }
 
-
-
-
-
-
   // Overwrite actions (each consumes the surge)
   function overwriteMoney(deltaPct: number) {
+    captureSnapshot("Overwrite (Money)");
     const change = Math.floor(money * (deltaPct / 100));
     setMoney(m => Math.max(0, m + change));
     setUsedSurges(u => [...u, "overwrite"]);
@@ -1133,6 +1265,7 @@ function GamePage() {
     sfx.success();
   }
   function overwriteGoal(deltaPct: number) {
+    captureSnapshot("Overwrite (Goal)");
     setRound(r => ({ ...r, goal: Math.max(1, Math.floor(r.goal * (1 + deltaPct / 100))) }));
     setUsedSurges(u => [...u, "overwrite"]);
     setShowOverwrite(false);
@@ -1140,6 +1273,7 @@ function GamePage() {
     sfx.success();
   }
   function overwriteDisableSlot(idx: number) {
+    captureSnapshot("Overwrite (Slot)");
     setDisabledSlot(idx);
     setUsedSurges(u => [...u, "overwrite"]);
     setShowOverwrite(false);
@@ -1150,6 +1284,7 @@ function GamePage() {
   // Quantum: player picks an outcome from the 3 simulations
   function quantumPick(idx: number) {
     if (!quantumSims) return;
+    captureSnapshot("Quantum Spin");
     const chosen = quantumSims[idx];
     const allPositive = quantumSims.every(isPositiveOutcome);
     const qMult = allPositive ? 4 : 1;
@@ -1163,11 +1298,14 @@ function GamePage() {
   }
 
 
+
   function submitMath() {
     if (!mathChallenge) return;
     const v = Number(mathInput.trim());
     if (!Number.isFinite(v)) { setMathFeedback("Enter a number."); return; }
     if (v === mathChallenge.a) {
+      captureSnapshot("Basics (Correct)");
+
       setMathBoostActive(true);
       setUsedSurges(u => [...u, "basics"]);
       setMathChallenge(null);
@@ -1198,7 +1336,9 @@ function GamePage() {
 
   function biteReel(index: number) {
     if (!bitingMode || !lastSpinFinal || lastSpinPreMoney === null) return;
+    captureSnapshot("Bite");
     const cur = lastSpinFinal[index];
+
     let next = cur;
     // Force a different digit so the chomp is visible
     while (next === cur) next = rng(0, 9);
@@ -1274,6 +1414,9 @@ function GamePage() {
     setFinaleAvailableLevel(1);
     setUnderverseReels(0);
     setUnderverseTriggered(false);
+    setResetSnapshot(null);
+    setRefractionLast(null);
+
     setLog([{ id: Date.now(), text: "New run. Pull the lever.", kind: "info" }]);
 
 
