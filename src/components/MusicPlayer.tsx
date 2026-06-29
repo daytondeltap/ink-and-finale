@@ -208,7 +208,7 @@ export function MusicPlayer({
     <>
       <audio ref={audioRef} onEnded={handleEnded} preload="auto" />
 
-      {/* Beat-reactive vignette overlay */}
+      {/* Beat-reactive vignette overlay — light edge-only darkening that pulses with the bass */}
       <div
         ref={vignetteRef}
         aria-hidden="true"
@@ -216,13 +216,11 @@ export function MusicPlayer({
           position: "fixed",
           inset: 0,
           pointerEvents: "none",
-          zIndex: 40,
-          // Very light edge-only vignette; opacity pulses with the beat.
+          zIndex: 9998,
           background:
-            "radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(0,0,0,0.55) 100%)",
-          opacity: "calc(0.25 + var(--beat, 0) * 0.75)",
-          mixBlendMode: "multiply",
-          transition: "opacity 60ms linear",
+            "radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.85) 100%)",
+          opacity: "calc(0.35 + var(--beat, 0) * 0.65)",
+          transition: "opacity 50ms linear",
         }}
       />
 
