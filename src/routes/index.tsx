@@ -1336,7 +1336,9 @@ function GamePage() {
 
   function biteReel(index: number) {
     if (!bitingMode || !lastSpinFinal || lastSpinPreMoney === null) return;
+    captureSnapshot("Bite");
     const cur = lastSpinFinal[index];
+
     let next = cur;
     // Force a different digit so the chomp is visible
     while (next === cur) next = rng(0, 9);
