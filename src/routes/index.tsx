@@ -1156,6 +1156,14 @@ function GamePage() {
   // ----- Surge activation -----
   function activateSurge(id: AbilityId) {
     if (!has(id) || surgeUsed(id) || spinning || phase !== "play") return;
+    if (id === "reset") {
+      if (!resetSnapshot) {
+        pushLog("RESET: no action to undo yet.", "bad");
+        return;
+      }
+      applyReset();
+      return;
+    }
     if (id === "bite") {
       if (!lastSpinFinal || lastSpinPreMoney === null) {
         pushLog("Bite needs a spin first.", "bad");
@@ -1167,6 +1175,7 @@ function GamePage() {
     }
     if (id === "basics") {
       const comboDisc = COMBOS.find(c => c.id === "disciplined")!;
+      captureSnapshot("Basics In Behavior");
       setMathAttemptsLeft(hasCombo(comboDisc) ? 2 : 1);
       setMathChallenge(pickMathProblem());
       setMathInput("");
@@ -1175,6 +1184,7 @@ function GamePage() {
     }
     if (id === "hallucination") {
       if (hallucinationUses >= 2) return;
+      captureSnapshot("Hallucination");
       setHallucinationActive(true);
       setHallucinationUses(u => u + 1);
       const remaining = 2 - (hallucinationUses + 1);
@@ -1184,7 +1194,6 @@ function GamePage() {
       return;
     }
     if (id === "overwrite") {
-
       setShowOverwrite(true);
       return;
     }
@@ -1193,6 +1202,7 @@ function GamePage() {
       return;
     }
     if (id === "finale") {
+      captureSnapshot("Finale");
       // Refresh all cooldowns
       setUsedSurges([]);
       setHallucinationUses(0);
@@ -1207,6 +1217,7 @@ function GamePage() {
       return;
     }
   }
+
 
   // ----- Inking Mistake: pick a dye, grant a random chip for this round -----
   function pickDye(_color: string) {
