@@ -112,7 +112,11 @@ const ABILITIES: Ability[] = [
   { id: "quantum",       name: "Quantum Immortality",description: "Simulate 3 outcomes of your next spin and pick one. If ALL outcomes are positive, payout is 4x.", quote: "I exist everywhere, all at once", color: "var(--neon-cyan)", kind: "surge", rarity: "mythical", cost: 50 },
   { id: "inkingmistake", name: "Inking Mistake",     description: "Summon 7 dyes — pick one to gain a random chip (any rarity) for this round only. One use per round.", quote: "You got lost.", color: "var(--neon-purple)", kind: "surge", rarity: "mythical", cost: 50 },
   { id: "finale",        name: "Finale",             description: "Refresh ALL ability cooldowns instantly. Usable once every 5 rounds.", quote: "WOPOOO", color: "var(--neon-yellow)", kind: "surge", rarity: "mythical", cost: 50 },
+  { id: "reset",         name: "Reset",              description: "Undo your last action — restoring money, credits, and refreshing any ability used.", quote: "Maybe it's time", color: "var(--neon-yellow)", kind: "surge", rarity: "mythical", cost: 50 },
+  // ---- Regular passive (added) ----
+  { id: "refraction",    name: "Refraction",         description: "Each reel, one stat (luck, payout, credits, cashback, wager refund) gets a random buff.", quote: "Can't be too random huh,", color: "var(--neon-cyan)", kind: "passive" },
 ];
+
 
 // ---------- Combos ----------
 type ComboId = "invdet" | "creative" | "deadringer" | "upthegame" | "disciplined" | "probablyhigh" | "underverse";
