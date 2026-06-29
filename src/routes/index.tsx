@@ -753,8 +753,9 @@ function GamePage() {
   }
 
   // ----- Spin generation helpers -----
-  function genFinal(): number[] {
-    const isJackpot = Math.random() < effJackpotChance;
+  function genFinal(extraLuck = 0): number[] {
+    const effLuck = Math.max(0.01, Math.min(0.95, effJackpotChance + extraLuck));
+    const isJackpot = Math.random() < effLuck;
     const isSpecial670 = !isJackpot && reelCount === 3 && Math.random() < 0.06;
     let final: number[];
     if (isJackpot) {
@@ -770,6 +771,43 @@ function GamePage() {
     if (savedSlot && savedSlot.index < reelCount) final[savedSlot.index] = savedSlot.value;
     return final;
   }
+
+  // ---- Reset snapshot helpers ----
+  function captureSnapshot(label: string) {
+    setResetSnapshot({
+      money, credits, wager, reels: [...reels], round,
+      usedSurges: [...usedSurges],
+      hallucinationUses, hallucinationActive, mathBoostActive,
+      dgPenalty, spinsThisRound,
+      addedSlots, disabledSlot, quantumArmed,
+      pickedDigit, jackpotBoost, protectedRounds, extraLives,
+      tempAbilities: [...tempAbilities],
+      refractionLast,
+      lastSpinPreMoney, lastSpinFinal: lastSpinFinal ? [...lastSpinFinal] : null, lastSpinWager,
+      label,
+    });
+  }
+  function applyReset() {
+    const s = resetSnapshot;
+    if (!s) { pushLog("Nothing to Reset.", "bad"); return; }
+    setMoney(s.money); setCredits(s.credits); setWager(s.wager); setReels(s.reels); setRound(s.round);
+    // Restore usedSurges (the ability that was used is refreshed), then mark reset itself used.
+    setUsedSurges([...s.usedSurges, "reset"]);
+    setHallucinationUses(s.hallucinationUses); setHallucinationActive(s.hallucinationActive);
+    setMathBoostActive(s.mathBoostActive);
+    setDgPenalty(s.dgPenalty); setSpinsThisRound(s.spinsThisRound);
+    setAddedSlots(s.addedSlots); setDisabledSlot(s.disabledSlot); setQuantumArmed(s.quantumArmed);
+    setPickedDigit(s.pickedDigit); setJackpotBoost(s.jackpotBoost);
+    setProtectedRounds(s.protectedRounds); setExtraLives(s.extraLives);
+    setTempAbilities(s.tempAbilities); setRefractionLast(s.refractionLast);
+    setLastSpinPreMoney(s.lastSpinPreMoney); setLastSpinFinal(s.lastSpinFinal); setLastSpinWager(s.lastSpinWager);
+    setFloater(null); setLastJackpot(null);
+    pushLog(`RESET! Undid "${s.label}".`, "good");
+    setFlavor({ id: Date.now(), text: "Maybe it's time", tier: "sick" });
+    setResetSnapshot(null);
+    sfx.success();
+  }
+
 
   function isPositiveOutcome(final: number[]): boolean {
     const activeIdx = final.map((_, i) => i).filter(i => i !== disabledSlot);
