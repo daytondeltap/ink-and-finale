@@ -116,7 +116,8 @@ export function MusicPlayer({
   function playTrack(track: Track) {
     const a = audioRef.current;
     if (!a) return;
-    a.crossOrigin = "anonymous";
+    // Same-origin asset URLs (/__l5e/...) — no crossOrigin needed; setting it
+    // would force a CORS-mode refetch and could block playback.
     a.src = track.url;
     a.volume = 0.4;
     announce(track);
