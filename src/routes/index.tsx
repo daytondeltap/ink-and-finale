@@ -1414,6 +1414,9 @@ function GamePage() {
     setFinaleAvailableLevel(1);
     setUnderverseReels(0);
     setUnderverseTriggered(false);
+    setResetSnapshot(null);
+    setRefractionLast(null);
+
     setLog([{ id: Date.now(), text: "New run. Pull the lever.", kind: "info" }]);
 
 
