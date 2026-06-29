@@ -900,12 +900,14 @@ function GamePage() {
   }
 
 
-  function settleSpin(final: number[], opts?: { overrideMoney?: number; skipStacks?: boolean; isBite?: boolean; quantumMult?: number }) {
+  function settleSpin(final: number[], opts?: { overrideMoney?: number; skipStacks?: boolean; isBite?: boolean; quantumMult?: number; refraction?: RefractionBuff | null }) {
     const baseMoney = opts?.overrideMoney ?? money;
     const skipStacks = !!opts?.skipStacks;
     const qMult = opts?.quantumMult ?? 1;
+    const refr = opts?.refraction ?? null;
     let newMoney = baseMoney - wager;
     let delta = 0;
+
 
     // Active reels (excluding the slot disabled by Overwrite for this spin)
     const activeIdx = final.map((_, i) => i).filter(i => i !== disabledSlot);
