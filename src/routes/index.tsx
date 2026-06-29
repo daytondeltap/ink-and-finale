@@ -447,6 +447,33 @@ function GamePage() {
   const reelCount = 3 + addedSlots;
   const [underverseTriggered, setUnderverseTriggered] = useState(false);
 
+  // Refraction: per-spin random buff
+  type RefractionBuff = "luck" | "mult" | "credit" | "cashback" | "wagerback";
+  const REFRACTION_BUFFS: RefractionBuff[] = ["luck", "mult", "credit", "cashback", "wagerback"];
+  const REFRACTION_LABEL: Record<RefractionBuff, string> = {
+    luck: "+15% Jackpot Luck",
+    mult: "+50% Payout",
+    credit: "+2 Credits on Win",
+    cashback: "Losses ÷ 2",
+    wagerback: "Wager Refund on Loss",
+  };
+  const [refractionLast, setRefractionLast] = useState<RefractionBuff | null>(null);
+
+  // Reset: snapshot of state taken before each undoable action
+  interface ResetSnapshot {
+    money: number; credits: number; wager: number; reels: number[];
+    round: RoundState; usedSurges: AbilityId[];
+    hallucinationUses: number; hallucinationActive: boolean; mathBoostActive: boolean;
+    dgPenalty: number; spinsThisRound: number;
+    addedSlots: number; disabledSlot: number | null; quantumArmed: boolean;
+    pickedDigit: number | null; jackpotBoost: number; protectedRounds: number; extraLives: number;
+    tempAbilities: AbilityId[]; refractionLast: RefractionBuff | null;
+    lastSpinPreMoney: number | null; lastSpinFinal: number[] | null; lastSpinWager: number | null;
+    label: string;
+  }
+  const [resetSnapshot, setResetSnapshot] = useState<ResetSnapshot | null>(null);
+
+
   // Underverse combo: when both Inking Mistake AND Overwrite have been used this round, arm 3 reels of negativity-null.
   useEffect(() => {
     if (underverseTriggered) return;
