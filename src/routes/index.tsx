@@ -832,15 +832,29 @@ function GamePage() {
       return;
     }
 
+    captureSnapshot("Spin");
+
+    // Refraction passive: pick a random buff for this reel
+    let buff: RefractionBuff | null = null;
+    if (has("refraction")) {
+      buff = REFRACTION_BUFFS[Math.floor(Math.random() * REFRACTION_BUFFS.length)];
+      setRefractionLast(buff);
+      pushLog(`REFRACTION: ${REFRACTION_LABEL[buff]}`, "good");
+    } else {
+      setRefractionLast(null);
+    }
+
     setSpinning(true);
     setSpinsThisRound(n => n + 1);
     setLastJackpot(null);
 
-    const final = genFinal();
+    const extraLuck = buff === "luck" ? 0.15 : 0;
+    const final = genFinal(extraLuck);
     if (savedSlot) setSavedSlot(null);
 
-    runReelAnimation(final, () => settleSpin(final));
+    runReelAnimation(final, () => settleSpin(final, { refraction: buff }));
   }
+
 
   function runReelAnimation(final: number[], onDone: () => void, quantumMult = 1) {
     setLeverPull(n => n + 1);
