@@ -9,6 +9,7 @@ import sprayA4 from "@/assets/jsr-spray-4.mp3.asset.json";
 import successA from "@/assets/jsr-success.mp3.asset.json";
 import cancelA from "@/assets/jsr-cancel.mp3.asset.json";
 import overwriteBtnAsset from "@/assets/overwrite-btn.png.asset.json";
+import resetBtnAsset from "@/assets/reset-btn.png.asset.json";
 import { MusicPlayer } from "@/components/MusicPlayer";
 
 function ChipFace({ id, name, color }: { id: string; name: string; color: string }) {
@@ -22,6 +23,16 @@ function ChipFace({ id, name, color }: { id: string; name: string; color: string
       />
     );
   }
+  if (id === "reset") {
+    return (
+      <img
+        className="chip-image-bare"
+        src={resetBtnAsset.url}
+        alt={name}
+        draggable={false}
+      />
+    );
+  }
   return (
     <div className="chip-inner">
       <div className="chip-name font-pixel text-[8px] leading-tight" style={{ color }}>
@@ -30,6 +41,7 @@ function ChipFace({ id, name, color }: { id: string; name: string; color: string
     </div>
   );
 }
+
 
 export const Route = createFileRoute("/")({
   head: () => ({
