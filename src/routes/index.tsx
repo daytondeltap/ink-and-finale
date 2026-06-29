@@ -1073,7 +1073,20 @@ function GamePage() {
       pushLog(`${nearMiss ? "Near miss" : "Lost"}. ${totalLoss > 0 ? `-${fmt(totalLoss)}` : "no loss"} (${final.join(" ")})`, totalLoss > 0 ? "bad" : "info");
     }
 
+    // REFRACTION: mult / credit buffs on wins
+    if (refr === "mult" && delta > 0) {
+      const bonus = delta * 0.5;
+      newMoney += bonus;
+      delta += bonus;
+      pushLog(`REFRACTION: +50% payout (+${fmt(bonus)}).`, "good");
+    }
+    if (refr === "credit" && delta > 0) {
+      setCredits(c => c + 2);
+      pushLog("REFRACTION: +2 credits.", "good");
+    }
+
     // Playing God: free credit when chosen slot matches chosen digit
+
     if (has("playinggod") && pgSlot !== null && pgDigit !== null && pgSlot < final.length && final[pgSlot] === pgDigit) {
       setCredits(c => c + 1);
       pushLog(`PLAYING GOD! Slot ${pgSlot + 1} = ${pgDigit}. +1 credit.`, "good");
