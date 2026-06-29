@@ -74,7 +74,10 @@ type AbilityId =
   | "overwrite"
   | "quantum"
   | "inkingmistake"
-  | "finale";
+  | "finale"
+  | "reset"
+  | "refraction";
+
 
 interface Ability {
   id: AbilityId;
