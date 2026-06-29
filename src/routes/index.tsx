@@ -1304,6 +1304,8 @@ function GamePage() {
     const v = Number(mathInput.trim());
     if (!Number.isFinite(v)) { setMathFeedback("Enter a number."); return; }
     if (v === mathChallenge.a) {
+      captureSnapshot("Basics (Correct)");
+
       setMathBoostActive(true);
       setUsedSurges(u => [...u, "basics"]);
       setMathChallenge(null);
