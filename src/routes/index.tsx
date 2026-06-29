@@ -1045,8 +1045,19 @@ function GamePage() {
       }
 
 
+      // REFRACTION: cashback / wagerback on loss
+      if (refr === "cashback" && totalLoss > 0) {
+        totalLoss *= 0.5;
+        pushLog("REFRACTION: cashback halved your loss.", "good");
+      }
+      if (refr === "wagerback" && totalLoss > 0) {
+        totalLoss = Math.max(0, totalLoss - wager);
+        pushLog("REFRACTION: wager refunded.", "good");
+      }
+
       newMoney = baseMoney - totalLoss;
       delta = -totalLoss;
+
       if (totalLoss > 0) setShake(n => n + 1);
       // Winner Stays On: any reel loss wipes added slots
       if (totalLoss > 0 && addedSlots > 0 && !skipStacks) {
