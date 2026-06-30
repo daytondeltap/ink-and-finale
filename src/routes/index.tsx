@@ -2349,11 +2349,11 @@ function Overlay({ children }: { children: React.ReactNode }) {
 }
 
 function TimelineReels({ final, delay, onDone }: { final: number[]; delay: number; onDone: () => void }) {
-  const [display, setDisplay] = React.useState<number[]>(() => final.map(() => Math.floor(Math.random() * 10)));
-  const [status, setStatus] = React.useState<("spinning"|"stopping"|"stopped")[]>(() => final.map(() => "spinning"));
-  const doneRef = React.useRef(false);
+  const [display, setDisplay] = useState<number[]>(() => final.map(() => Math.floor(Math.random() * 10)));
+  const [status, setStatus] = useState<("spinning"|"stopping"|"stopped")[]>(() => final.map(() => "spinning"));
+  const doneRef = useRef(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     let ticks = 0;
     const n = final.length;
     const maxTicks = 10 + n * 3;
@@ -2403,7 +2403,7 @@ function QuantumPickerOverlay({
   isPositive: (sim: number[]) => boolean;
   onPick: (idx: number) => void;
 }) {
-  const [done, setDone] = React.useState<boolean[]>(() => sims.map(() => false));
+  const [done, setDone] = useState<boolean[]>(() => sims.map(() => false));
   const ready = done.every(Boolean);
   const allPositive = sims.every(isPositive);
 
