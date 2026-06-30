@@ -2347,3 +2347,110 @@ function Overlay({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+
+function TimelineReels({ final, delay, onDone }: { final: number[]; delay: number; onDone: () => void }) {
+  const [display, setDisplay] = React.useState<number[]>(() => final.map(() => Math.floor(Math.random() * 10)));
+  const [status, setStatus] = React.useState<("spinning"|"stopping"|"stopped")[]>(() => final.map(() => "spinning"));
+  const doneRef = React.useRef(false);
+
+  React.useEffect(() => {
+    let ticks = 0;
+    const n = final.length;
+    const maxTicks = 10 + n * 3;
+    const stops = Array.from({ length: n }, (_, i) => maxTicks - (n - 1 - i) * 3);
+    let iv: ReturnType<typeof setInterval> | null = null;
+    const start = setTimeout(() => {
+      iv = setInterval(() => {
+        ticks++;
+        setDisplay(cur => cur.map((c, i) => (ticks >= stops[i] ? final[i] : Math.floor(Math.random() * 10))));
+        setStatus(cur => cur.map((s, i) => {
+          if (ticks >= stops[i]) return "stopped";
+          if (ticks >= stops[i] - 2) return "stopping";
+          return "spinning";
+        }) as ("spinning"|"stopping"|"stopped")[]);
+        if (ticks >= maxTicks) {
+          if (iv) clearInterval(iv);
+          setDisplay(final);
+          if (!doneRef.current) { doneRef.current = true; onDone(); }
+        }
+      }, 70);
+    }, delay);
+    return () => { clearTimeout(start); if (iv) clearInterval(iv); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${final.length}, minmax(0, 1fr))` }}>
+      {display.map((d, i) => (
+        <div
+          key={i}
+          className={`slot-cell flex h-14 items-center justify-center text-2xl overflow-hidden ${status[i] !== "stopped" ? "animate-pulse" : ""}`}
+          style={{ filter: status[i] === "spinning" ? "blur(1px)" : "none" }}
+        >
+          {d}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function QuantumPickerOverlay({
+  sims,
+  isPositive,
+  onPick,
+}: {
+  sims: number[][];
+  isPositive: (sim: number[]) => boolean;
+  onPick: (idx: number) => void;
+}) {
+  const [done, setDone] = React.useState<boolean[]>(() => sims.map(() => false));
+  const ready = done.every(Boolean);
+  const allPositive = sims.every(isPositive);
+
+  return (
+    <Overlay>
+      <div className="pixel-panel animate-panel-in mx-auto w-full max-w-2xl rounded-md p-6" style={{ borderColor: "var(--neon-cyan)" }}>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-xl neon-text-cyan">QUANTUM IMMORTALITY</h2>
+          <span className="font-display text-xs text-muted-foreground">"I exist everywhere, all at once"</span>
+        </div>
+        <p className="font-display text-base text-muted-foreground mb-4">
+          {ready ? "Three timelines diverged. Pick the one you live in." : "Simulating timelines..."}
+          {ready && allPositive && (
+            <span className="ml-2 neon-text-cyan">ALL POSITIVE → 4x MULT!</span>
+          )}
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          {sims.map((sim, idx) => {
+            const positive = isPositive(sim);
+            const finished = done[idx];
+            return (
+              <button
+                key={idx}
+                onClick={() => ready && onPick(idx)}
+                disabled={!ready}
+                className={`rounded-sm border-4 p-3 text-left transition-transform ${ready ? "hover:scale-105 cursor-pointer" : "cursor-wait opacity-90"}`}
+                style={{
+                  borderColor: finished ? (positive ? "var(--neon-green)" : "var(--neon-red)") : "var(--neon-cyan)",
+                  background: "var(--jl-secondary)",
+                }}
+              >
+                <div
+                  className="font-pixel text-xs mb-2"
+                  style={{ color: finished ? (positive ? "var(--neon-green)" : "var(--neon-red)") : "var(--neon-cyan)" }}
+                >
+                  TIMELINE {idx + 1} — {finished ? (positive ? "WIN" : "LOSS") : "SIMULATING…"}
+                </div>
+                <TimelineReels
+                  final={sim}
+                  delay={idx * 250}
+                  onDone={() => setDone(cur => { if (cur[idx]) return cur; const next = cur.slice(); next[idx] = true; return next; })}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </Overlay>
+  );
+}
