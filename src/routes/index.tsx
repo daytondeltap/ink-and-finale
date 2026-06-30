@@ -2296,45 +2296,11 @@ function GamePage() {
 
       {/* Quantum Immortality — pick a timeline */}
       {quantumSims && (
-        <Overlay>
-          <div className="pixel-panel animate-panel-in mx-auto w-full max-w-2xl rounded-md p-6" style={{ borderColor: "var(--neon-cyan)" }}>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xl neon-text-cyan">QUANTUM IMMORTALITY</h2>
-              <span className="font-display text-xs text-muted-foreground">"I exist everywhere, all at once"</span>
-            </div>
-            <p className="font-display text-base text-muted-foreground mb-4">
-              Three timelines diverged. Pick the one you live in.
-              {quantumSims.every(isPositiveOutcome) && (
-                <span className="ml-2 neon-text-cyan">ALL POSITIVE → 4x MULT!</span>
-              )}
-            </p>
-            <div className="grid gap-3 md:grid-cols-3">
-              {quantumSims.map((sim, idx) => {
-                const positive = isPositiveOutcome(sim);
-                return (
-                  <button
-                    key={idx}
-                    onClick={() => quantumPick(idx)}
-                    className="rounded-sm border-4 p-3 text-left transition-transform hover:scale-105"
-                    style={{
-                      borderColor: positive ? "var(--neon-green)" : "var(--neon-red)",
-                      background: "var(--jl-secondary)",
-                    }}
-                  >
-                    <div className="font-pixel text-xs mb-2" style={{ color: positive ? "var(--neon-green)" : "var(--neon-red)" }}>
-                      TIMELINE {idx + 1} — {positive ? "WIN" : "LOSS"}
-                    </div>
-                    <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${sim.length}, minmax(0, 1fr))` }}>
-                      {sim.map((d, i) => (
-                        <div key={i} className="slot-cell flex h-14 items-center justify-center text-2xl">{d}</div>
-                      ))}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </Overlay>
+        <QuantumPickerOverlay
+          sims={quantumSims}
+          isPositive={isPositiveOutcome}
+          onPick={quantumPick}
+        />
       )}
 
       {debugOpen && (
