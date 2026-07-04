@@ -1072,8 +1072,12 @@ function GamePage() {
       const willBankrupt = newMoney < effMinWager;
       if (totalLoss > 0) {
         sfx.cancel();
+        window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: willBankrupt ? 0.9 : 0.55, color: "255,60,60" } }));
         setFlavor({ id: Date.now(), text: flavorPick(willBankrupt ? FLAVOR.miss : FLAVOR.bad), tier: willBankrupt ? "miss" : "bad" });
+      } else if (nearMiss) {
+        window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: 0.4, color: "255,180,60" } }));
       }
+
       pushLog(`${nearMiss ? "Near miss" : "Lost"}. ${totalLoss > 0 ? `-${fmt(totalLoss)}` : "no loss"} (${final.join(" ")})`, totalLoss > 0 ? "bad" : "info");
     }
 
