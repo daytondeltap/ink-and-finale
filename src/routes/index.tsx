@@ -956,6 +956,8 @@ function GamePage() {
       setLastJackpot(parseInt(special.label[0], 10));
       setCoinPop(n => n + 1);
       sfx.success();
+      window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: 1.0, color: "255,215,0" } }));
+
       setFloater({ id: Date.now(), amount: delta, kind: "good" });
       setFlavor({ id: Date.now(), text: special.flavor, tier: special.tier });
       pushLog(`${special.label}! ${special.flavor} +${fmt(wager * mult)}`, "good");
