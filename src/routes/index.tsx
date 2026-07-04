@@ -956,6 +956,8 @@ function GamePage() {
       setLastJackpot(parseInt(special.label[0], 10));
       setCoinPop(n => n + 1);
       sfx.success();
+      window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: 1.0, color: "255,215,0" } }));
+
       setFloater({ id: Date.now(), amount: delta, kind: "good" });
       setFlavor({ id: Date.now(), text: special.flavor, tier: special.tier });
       pushLog(`${special.label}! ${special.flavor} +${fmt(wager * mult)}`, "good");
@@ -991,6 +993,8 @@ function GamePage() {
       setLastJackpot(j);
       setCoinPop(n => n + 1);
       sfx.success();
+      window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: Math.min(1, 0.5 + j / 20), color: j >= 7 ? "255,215,0" : "80,220,255" } }));
+
       setFloater({ id: Date.now(), amount: delta, kind: "good" });
       const tier = j >= 7 ? "sick" : j >= 4 ? "good" : "ok";
       setFlavor({ id: Date.now(), text: flavorPick(FLAVOR[tier]), tier });
@@ -1068,8 +1072,12 @@ function GamePage() {
       const willBankrupt = newMoney < effMinWager;
       if (totalLoss > 0) {
         sfx.cancel();
+        window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: willBankrupt ? 0.9 : 0.55, color: "255,60,60" } }));
         setFlavor({ id: Date.now(), text: flavorPick(willBankrupt ? FLAVOR.miss : FLAVOR.bad), tier: willBankrupt ? "miss" : "bad" });
+      } else if (nearMiss) {
+        window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: 0.4, color: "255,180,60" } }));
       }
+
       pushLog(`${nearMiss ? "Near miss" : "Lost"}. ${totalLoss > 0 ? `-${fmt(totalLoss)}` : "no loss"} (${final.join(" ")})`, totalLoss > 0 ? "bad" : "info");
     }
 

@@ -61,6 +61,9 @@ export function MusicPlayer({
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const rafRef = useRef<number | null>(null);
   const smoothRef = useRef(0);
+  const pulseRef = useRef(0);
+  const pulseColorRef = useRef<string>("0,0,0");
+
 
   function announce(track: Track) {
     setCurrent(track);
@@ -91,27 +94,53 @@ export function MusicPlayer({
   }
 
   function startVignetteLoop() {
-    const analyser = analyserRef.current;
-    if (!analyser) return;
-    const bins = new Uint8Array(analyser.frequencyBinCount);
+    if (rafRef.current) return; // already running
+    const start = performance.now();
+    let binsCache: Uint8Array<ArrayBuffer> | null = null;
     const tick = () => {
-      analyser.getByteFrequencyData(bins);
-      // Low-end bass energy (~first ~6 bins of 128 ≈ 0-260Hz at 44.1kHz)
-      let sum = 0;
-      const N = Math.min(8, bins.length);
-      for (let i = 0; i < N; i++) sum += bins[i];
-      const avg = sum / N / 255; // 0..1
-      // Smooth with quick attack, slow decay
+      // Bass energy (0..1) if analyser available (read via ref each frame so
+      // the loop picks up the analyser once audio starts).
+      let bass = 0;
+      const analyser = analyserRef.current;
+      if (analyser) {
+        if (!binsCache || binsCache.length !== analyser.frequencyBinCount) {
+          binsCache = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+        }
+        analyser.getByteFrequencyData(binsCache);
+        let sum = 0;
+        const N = Math.min(8, binsCache.length);
+        for (let i = 0; i < N; i++) sum += binsCache[i];
+        bass = sum / N / 255;
+      }
+      // Smooth bass with quick attack, slow decay
       const prev = smoothRef.current;
-      const target = avg;
-      const next = target > prev ? prev + (target - prev) * 0.6 : prev + (target - prev) * 0.12;
+      const next = bass > prev ? prev + (bass - prev) * 0.6 : prev + (bass - prev) * 0.12;
       smoothRef.current = next;
+
+      // Smooth sinusoidal "breathing" (bob) ~ 6s cycle, cosine easing 0..1
+      const t = (performance.now() - start) / 1000;
+      const breath = 0.5 - 0.5 * Math.cos((t / 6) * Math.PI * 2);
+
+      // Game-event pulse — exponential decay toward 0 (~250ms half-life)
+      pulseRef.current *= 0.92;
+      if (pulseRef.current < 0.001) pulseRef.current = 0;
+
       const el = vignetteRef.current;
-      if (el) el.style.setProperty("--beat", next.toFixed(3));
+      if (el) {
+        el.style.setProperty("--beat", next.toFixed(3));
+        el.style.setProperty("--breath", breath.toFixed(3));
+      }
+      // Pulse vars live on <html> so both overlay layers can read them.
+      const root = document.documentElement;
+      root.style.setProperty("--pulse", pulseRef.current.toFixed(3));
+      root.style.setProperty("--pulse-color", pulseColorRef.current);
+
       rafRef.current = requestAnimationFrame(tick);
     };
     tick();
   }
+
+
 
   function playTrack(track: Track) {
     const a = audioRef.current;
@@ -164,6 +193,10 @@ export function MusicPlayer({
 
   // Start playback on first user gesture (autoplay policy).
   useEffect(() => {
+    // Kick off the vignette loop immediately so breathing works even before
+    // audio starts (analyser will attach later once playback begins).
+    startVignetteLoop();
+
     function start() {
       if (startedRef.current) return;
       startedRef.current = true;
@@ -173,12 +206,26 @@ export function MusicPlayer({
     }
     window.addEventListener("pointerdown", start);
     window.addEventListener("keydown", start);
+
+    // Reactive-ambience: game events dispatch `jl:pulse` on window.
+    // detail: { intensity: 0..1, color?: "r,g,b" }
+    function onPulse(e: Event) {
+      const ce = e as CustomEvent<{ intensity?: number; color?: string }>;
+      const i = Math.max(0, Math.min(1, ce.detail?.intensity ?? 0.6));
+      // Additive but capped — biggest event wins if they stack
+      pulseRef.current = Math.max(pulseRef.current, i);
+      if (ce.detail?.color) pulseColorRef.current = ce.detail.color;
+    }
+    window.addEventListener("jl:pulse", onPulse as EventListener);
+
     return () => {
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
+      window.removeEventListener("jl:pulse", onPulse as EventListener);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
+
 
   // When user buys Overwrite, interrupt with the Overwrite track once.
   useEffect(() => {
@@ -208,7 +255,10 @@ export function MusicPlayer({
     <>
       <audio ref={audioRef} onEnded={handleEnded} preload="auto" />
 
-      {/* Beat-reactive vignette overlay — light edge-only darkening that pulses with the bass */}
+      {/* Reactive ambience vignette:
+          - baseline "breathing" (smooth cosine, ~6s)
+          - audio bass reactivity
+          - game-event pulses (colored, decays exponentially) */}
       <div
         ref={vignetteRef}
         aria-hidden="true"
@@ -219,10 +269,28 @@ export function MusicPlayer({
           zIndex: 9998,
           background:
             "radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.85) 100%)",
-          opacity: "calc(0.35 + var(--beat, 0) * 0.65)",
-          transition: "opacity 50ms linear",
+          // opacity = breath baseline + beat kick — cubic-bezier eases the visible change
+          opacity:
+            "calc(0.22 + var(--breath, 0) * 0.18 + var(--beat, 0) * 0.35)",
+          transition: "opacity 180ms cubic-bezier(0.4, 0, 0.2, 1)",
         }}
       />
+      {/* Colored pulse ring for game events (jackpot = gold, loss = red, etc.) */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: "fixed",
+          inset: 0,
+          pointerEvents: "none",
+          zIndex: 9999,
+          background:
+            "radial-gradient(ellipse at center, rgba(var(--pulse-color, 0,0,0), 0) 45%, rgba(var(--pulse-color, 0,0,0), 0.9) 100%)",
+          opacity: "calc(var(--pulse, 0) * 0.85)",
+          mixBlendMode: "screen",
+          transition: "opacity 90ms linear",
+        }}
+      />
+
 
       <div
         className="music-label font-pixel"
