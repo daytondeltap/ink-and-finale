@@ -94,17 +94,22 @@ export function MusicPlayer({
   }
 
   function startVignetteLoop() {
-    const analyser = analyserRef.current;
-    const bins = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
+    if (rafRef.current) return; // already running
     const start = performance.now();
+    let binsCache: Uint8Array | null = null;
     const tick = () => {
-      // Bass energy (0..1) if analyser available
+      // Bass energy (0..1) if analyser available (read via ref each frame so
+      // the loop picks up the analyser once audio starts).
       let bass = 0;
-      if (analyser && bins) {
-        analyser.getByteFrequencyData(bins);
+      const analyser = analyserRef.current;
+      if (analyser) {
+        if (!binsCache || binsCache.length !== analyser.frequencyBinCount) {
+          binsCache = new Uint8Array(analyser.frequencyBinCount);
+        }
+        analyser.getByteFrequencyData(binsCache);
         let sum = 0;
-        const N = Math.min(8, bins.length);
-        for (let i = 0; i < N; i++) sum += bins[i];
+        const N = Math.min(8, binsCache.length);
+        for (let i = 0; i < N; i++) sum += binsCache[i];
         bass = sum / N / 255;
       }
       // Smooth bass with quick attack, slow decay
@@ -116,7 +121,7 @@ export function MusicPlayer({
       const t = (performance.now() - start) / 1000;
       const breath = 0.5 - 0.5 * Math.cos((t / 6) * Math.PI * 2);
 
-      // Game-event pulse — exponential decay toward 0
+      // Game-event pulse — exponential decay toward 0 (~250ms half-life)
       pulseRef.current *= 0.92;
       if (pulseRef.current < 0.001) pulseRef.current = 0;
 
@@ -125,12 +130,13 @@ export function MusicPlayer({
         el.style.setProperty("--beat", next.toFixed(3));
         el.style.setProperty("--breath", breath.toFixed(3));
         el.style.setProperty("--pulse", pulseRef.current.toFixed(3));
-        if (pulseColorRef.current) el.style.setProperty("--pulse-color", pulseColorRef.current);
+        el.style.setProperty("--pulse-color", pulseColorRef.current);
       }
       rafRef.current = requestAnimationFrame(tick);
     };
     tick();
   }
+
 
 
   function playTrack(track: Track) {
