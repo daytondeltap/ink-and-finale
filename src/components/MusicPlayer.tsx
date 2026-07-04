@@ -190,6 +190,10 @@ export function MusicPlayer({
 
   // Start playback on first user gesture (autoplay policy).
   useEffect(() => {
+    // Kick off the vignette loop immediately so breathing works even before
+    // audio starts (analyser will attach later once playback begins).
+    startVignetteLoop();
+
     function start() {
       if (startedRef.current) return;
       startedRef.current = true;
@@ -199,12 +203,26 @@ export function MusicPlayer({
     }
     window.addEventListener("pointerdown", start);
     window.addEventListener("keydown", start);
+
+    // Reactive-ambience: game events dispatch `jl:pulse` on window.
+    // detail: { intensity: 0..1, color?: "r,g,b" }
+    function onPulse(e: Event) {
+      const ce = e as CustomEvent<{ intensity?: number; color?: string }>;
+      const i = Math.max(0, Math.min(1, ce.detail?.intensity ?? 0.6));
+      // Additive but capped — biggest event wins if they stack
+      pulseRef.current = Math.max(pulseRef.current, i);
+      if (ce.detail?.color) pulseColorRef.current = ce.detail.color;
+    }
+    window.addEventListener("jl:pulse", onPulse as EventListener);
+
     return () => {
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
+      window.removeEventListener("jl:pulse", onPulse as EventListener);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
+
 
   // When user buys Overwrite, interrupt with the Overwrite track once.
   useEffect(() => {
