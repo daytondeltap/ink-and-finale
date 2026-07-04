@@ -267,11 +267,12 @@ export function MusicPlayer({
           inset: 0,
           pointerEvents: "none",
           zIndex: 9998,
+          // Stronger falloff so the border darkening is always visible.
           background:
-            "radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.85) 100%)",
-          // opacity = breath baseline + beat kick — cubic-bezier eases the visible change
+            "radial-gradient(ellipse at center, rgba(0,0,0,0) 38%, rgba(0,0,0,0.55) 78%, rgba(0,0,0,0.95) 100%)",
+          // Always-on baseline (0.6) + music breathing + bass beat kick
           opacity:
-            "calc(0.22 + var(--breath, 0) * 0.18 + var(--beat, 0) * 0.35)",
+            "calc(0.6 + var(--breath, 0) * 0.2 + var(--beat, 0) * 0.4)",
           transition: "opacity 180ms cubic-bezier(0.4, 0, 0.2, 1)",
         }}
       />
