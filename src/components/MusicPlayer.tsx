@@ -61,6 +61,9 @@ export function MusicPlayer({
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const rafRef = useRef<number | null>(null);
   const smoothRef = useRef(0);
+  const pulseRef = useRef(0);
+  const pulseColorRef = useRef<string>("0,0,0");
+
 
   function announce(track: Track) {
     setCurrent(track);
