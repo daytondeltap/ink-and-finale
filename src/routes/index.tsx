@@ -993,6 +993,8 @@ function GamePage() {
       setLastJackpot(j);
       setCoinPop(n => n + 1);
       sfx.success();
+      window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: Math.min(1, 0.5 + j / 20), color: j >= 7 ? "255,215,0" : "80,220,255" } }));
+
       setFloater({ id: Date.now(), amount: delta, kind: "good" });
       const tier = j >= 7 ? "sick" : j >= 4 ? "good" : "ok";
       setFlavor({ id: Date.now(), text: flavorPick(FLAVOR[tier]), tier });
