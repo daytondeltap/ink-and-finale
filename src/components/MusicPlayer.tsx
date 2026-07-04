@@ -104,7 +104,7 @@ export function MusicPlayer({
       const analyser = analyserRef.current;
       if (analyser) {
         if (!binsCache || binsCache.length !== analyser.frequencyBinCount) {
-          binsCache = new Uint8Array(analyser.frequencyBinCount);
+          binsCache = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
         }
         analyser.getByteFrequencyData(binsCache);
         let sum = 0;
