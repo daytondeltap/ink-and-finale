@@ -92,26 +92,43 @@ export function MusicPlayer({
 
   function startVignetteLoop() {
     const analyser = analyserRef.current;
-    if (!analyser) return;
-    const bins = new Uint8Array(analyser.frequencyBinCount);
+    const bins = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
+    const start = performance.now();
     const tick = () => {
-      analyser.getByteFrequencyData(bins);
-      // Low-end bass energy (~first ~6 bins of 128 ≈ 0-260Hz at 44.1kHz)
-      let sum = 0;
-      const N = Math.min(8, bins.length);
-      for (let i = 0; i < N; i++) sum += bins[i];
-      const avg = sum / N / 255; // 0..1
-      // Smooth with quick attack, slow decay
+      // Bass energy (0..1) if analyser available
+      let bass = 0;
+      if (analyser && bins) {
+        analyser.getByteFrequencyData(bins);
+        let sum = 0;
+        const N = Math.min(8, bins.length);
+        for (let i = 0; i < N; i++) sum += bins[i];
+        bass = sum / N / 255;
+      }
+      // Smooth bass with quick attack, slow decay
       const prev = smoothRef.current;
-      const target = avg;
-      const next = target > prev ? prev + (target - prev) * 0.6 : prev + (target - prev) * 0.12;
+      const next = bass > prev ? prev + (bass - prev) * 0.6 : prev + (bass - prev) * 0.12;
       smoothRef.current = next;
+
+      // Smooth sinusoidal "breathing" (bob) ~ 6s cycle, cosine easing 0..1
+      const t = (performance.now() - start) / 1000;
+      const breath = 0.5 - 0.5 * Math.cos((t / 6) * Math.PI * 2);
+
+      // Game-event pulse — exponential decay toward 0
+      pulseRef.current *= 0.92;
+      if (pulseRef.current < 0.001) pulseRef.current = 0;
+
       const el = vignetteRef.current;
-      if (el) el.style.setProperty("--beat", next.toFixed(3));
+      if (el) {
+        el.style.setProperty("--beat", next.toFixed(3));
+        el.style.setProperty("--breath", breath.toFixed(3));
+        el.style.setProperty("--pulse", pulseRef.current.toFixed(3));
+        if (pulseColorRef.current) el.style.setProperty("--pulse-color", pulseColorRef.current);
+      }
       rafRef.current = requestAnimationFrame(tick);
     };
     tick();
   }
+
 
   function playTrack(track: Track) {
     const a = audioRef.current;
