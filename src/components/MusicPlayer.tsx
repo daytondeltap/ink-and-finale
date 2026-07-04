@@ -252,7 +252,10 @@ export function MusicPlayer({
     <>
       <audio ref={audioRef} onEnded={handleEnded} preload="auto" />
 
-      {/* Beat-reactive vignette overlay — light edge-only darkening that pulses with the bass */}
+      {/* Reactive ambience vignette:
+          - baseline "breathing" (smooth cosine, ~6s)
+          - audio bass reactivity
+          - game-event pulses (colored, decays exponentially) */}
       <div
         ref={vignetteRef}
         aria-hidden="true"
@@ -263,10 +266,28 @@ export function MusicPlayer({
           zIndex: 9998,
           background:
             "radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.85) 100%)",
-          opacity: "calc(0.35 + var(--beat, 0) * 0.65)",
-          transition: "opacity 50ms linear",
+          // opacity = breath baseline + beat kick — cubic-bezier eases the visible change
+          opacity:
+            "calc(0.22 + var(--breath, 0) * 0.18 + var(--beat, 0) * 0.35)",
+          transition: "opacity 180ms cubic-bezier(0.4, 0, 0.2, 1)",
         }}
       />
+      {/* Colored pulse ring for game events (jackpot = gold, loss = red, etc.) */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: "fixed",
+          inset: 0,
+          pointerEvents: "none",
+          zIndex: 9999,
+          background:
+            "radial-gradient(ellipse at center, rgba(var(--pulse-color, 0,0,0), 0) 45%, rgba(var(--pulse-color, 0,0,0), 0.9) 100%)",
+          opacity: "calc(var(--pulse, 0) * 0.85)",
+          mixBlendMode: "screen",
+          transition: "opacity 90ms linear",
+        }}
+      />
+
 
       <div
         className="music-label font-pixel"
