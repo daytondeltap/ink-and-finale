@@ -96,7 +96,7 @@ export function MusicPlayer({
   function startVignetteLoop() {
     if (rafRef.current) return; // already running
     const start = performance.now();
-    let binsCache: Uint8Array | null = null;
+    let binsCache: Uint8Array<ArrayBuffer> | null = null;
     const tick = () => {
       // Bass energy (0..1) if analyser available (read via ref each frame so
       // the loop picks up the analyser once audio starts).
