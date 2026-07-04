@@ -129,9 +129,12 @@ export function MusicPlayer({
       if (el) {
         el.style.setProperty("--beat", next.toFixed(3));
         el.style.setProperty("--breath", breath.toFixed(3));
-        el.style.setProperty("--pulse", pulseRef.current.toFixed(3));
-        el.style.setProperty("--pulse-color", pulseColorRef.current);
       }
+      // Pulse vars live on <html> so both overlay layers can read them.
+      const root = document.documentElement;
+      root.style.setProperty("--pulse", pulseRef.current.toFixed(3));
+      root.style.setProperty("--pulse-color", pulseColorRef.current);
+
       rafRef.current = requestAnimationFrame(tick);
     };
     tick();
