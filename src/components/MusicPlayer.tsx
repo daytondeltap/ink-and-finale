@@ -323,9 +323,9 @@ export function MusicPlayer({
           background:
             "radial-gradient(ellipse at center, rgba(var(--amb-color, 120,120,180), 0) 32%, rgba(var(--amb-color, 120,120,180), 0.55) 72%, rgba(var(--amb-color, 120,120,180), 0.9) 92%)",
           opacity:
-            "calc(0.28 + var(--breath, 0) * 0.22 + var(--beat, 0) * 0.55)",
+            "calc(var(--amp, 0.18) * (0.35 + var(--breath, 0) * 0.25 + var(--beat, 0) * 0.55))",
           mixBlendMode: "screen",
-          transition: "opacity 120ms cubic-bezier(0.4, 0, 0.2, 1), background 600ms linear",
+          transition: "opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), background 600ms linear",
         }}
       />
       {/* Colored pulse ring for game events (jackpot = gold, loss = red, etc.) */}
