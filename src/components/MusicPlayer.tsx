@@ -135,6 +135,7 @@ export function MusicPlayer({
       const root = document.documentElement;
       root.style.setProperty("--pulse", pulseRef.current.toFixed(3));
       root.style.setProperty("--pulse-color", pulseColorRef.current);
+      root.style.setProperty("--amb-color", ambientColorRef.current);
 
       rafRef.current = requestAnimationFrame(tick);
     };
