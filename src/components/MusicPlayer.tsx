@@ -63,6 +63,7 @@ export function MusicPlayer({
   const smoothRef = useRef(0);
   const pulseRef = useRef(0);
   const pulseColorRef = useRef<string>("0,0,0");
+  const ambientColorRef = useRef<string>("120,120,180");
 
 
   function announce(track: Track) {
