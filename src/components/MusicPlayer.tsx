@@ -64,6 +64,10 @@ export function MusicPlayer({
   const pulseRef = useRef(0);
   const pulseColorRef = useRef<string>("0,0,0");
   const ambientColorRef = useRef<string>("120,120,180");
+  // Overall vignette amplitude — low when nothing's happening, spikes for major
+  // events (combos, mythical abilities, jackpots), then decays back to baseline.
+  const ampRef = useRef(0.18);
+  const ampHoldUntilRef = useRef(0);
 
 
   function announce(track: Track) {
