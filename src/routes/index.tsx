@@ -1006,6 +1006,9 @@ function GamePage() {
       setCoinPop(n => n + 1);
       sfx.success();
       window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: Math.min(1, 0.5 + j / 20), color: j >= 7 ? "255,215,0" : "80,220,255" } }));
+      // Big jackpot vignette swell (scaled with jackpot size).
+      window.dispatchEvent(new CustomEvent("jl:intensity", { detail: { value: Math.min(1, 0.55 + j / 15), holdMs: j >= 7 ? 2500 : 1400 } }));
+      if (j >= 4) window.dispatchEvent(new CustomEvent("jl:ambient", { detail: { color: j >= 7 ? "255,215,0" : "80,220,255" } }));
 
       setFloater({ id: Date.now(), amount: delta, kind: "good" });
       const tier = j >= 7 ? "sick" : j >= 4 ? "good" : "ok";
