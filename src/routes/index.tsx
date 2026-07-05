@@ -1188,6 +1188,12 @@ function GamePage() {
     };
     const ac = ambientColorMap[id];
     if (ac) window.dispatchEvent(new CustomEvent("jl:ambient", { detail: { color: ac } }));
+    // Mythical surges get a big vignette swell; regulars a mild bump.
+    const ab = ABILITIES.find(a => a.id === id);
+    const isMythical = ab?.rarity === "mythical";
+    window.dispatchEvent(new CustomEvent("jl:intensity", {
+      detail: { value: isMythical ? 1 : 0.5, holdMs: isMythical ? 2400 : 900 },
+    }));
     if (id === "reset") {
       if (!resetSnapshot) {
         pushLog("RESET: no action to undo yet.", "bad");
