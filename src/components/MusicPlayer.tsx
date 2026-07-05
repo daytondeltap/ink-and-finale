@@ -305,9 +305,11 @@ export function MusicPlayer({
           background:
             "radial-gradient(ellipse at center, rgba(0,0,0,0) 30%, rgba(0,0,0,0.5) 62%, rgba(0,0,0,0.85) 88%)",
           // +10% baseline opacity, stronger music reactivity.
+          // Quiet by default (--amp ~0.18), swells for major events. Music
+          // reactivity is also scaled by amp so idle moments stay calm.
           opacity:
-            "calc(0.7 + var(--breath, 0) * 0.28 + var(--beat, 0) * 0.6)",
-          transition: "opacity 120ms cubic-bezier(0.4, 0, 0.2, 1)",
+            "calc(0.22 + var(--amp, 0.18) * 0.7 + var(--breath, 0) * 0.1 * var(--amp, 0.18) + var(--beat, 0) * 0.55 * var(--amp, 0.18))",
+          transition: "opacity 200ms cubic-bezier(0.4, 0, 0.2, 1)",
         }}
       />
       {/* Ambient colored vignette — tinted by last ability used, breathes with the music. */}
