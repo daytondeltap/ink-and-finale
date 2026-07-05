@@ -239,11 +239,23 @@ export function MusicPlayer({
     }
     window.addEventListener("jl:ambient", onAmbient as EventListener);
 
+    // Intensity spike — { value: 0..1, holdMs?: number }. Boosts the vignette
+    // amplitude for `holdMs` before decaying back to a low baseline.
+    function onIntensity(e: Event) {
+      const ce = e as CustomEvent<{ value?: number; holdMs?: number }>;
+      const v = Math.max(0, Math.min(1, ce.detail?.value ?? 1));
+      const hold = Math.max(0, ce.detail?.holdMs ?? 1200);
+      ampRef.current = Math.max(ampRef.current, v);
+      ampHoldUntilRef.current = Math.max(ampHoldUntilRef.current, performance.now() + hold);
+    }
+    window.addEventListener("jl:intensity", onIntensity as EventListener);
+
     return () => {
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
       window.removeEventListener("jl:pulse", onPulse as EventListener);
       window.removeEventListener("jl:ambient", onAmbient as EventListener);
+      window.removeEventListener("jl:intensity", onIntensity as EventListener);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
