@@ -63,6 +63,7 @@ export function MusicPlayer({
   const smoothRef = useRef(0);
   const pulseRef = useRef(0);
   const pulseColorRef = useRef<string>("0,0,0");
+  const ambientColorRef = useRef<string>("120,120,180");
 
 
   function announce(track: Track) {
@@ -134,6 +135,7 @@ export function MusicPlayer({
       const root = document.documentElement;
       root.style.setProperty("--pulse", pulseRef.current.toFixed(3));
       root.style.setProperty("--pulse-color", pulseColorRef.current);
+      root.style.setProperty("--amb-color", ambientColorRef.current);
 
       rafRef.current = requestAnimationFrame(tick);
     };
@@ -218,10 +220,18 @@ export function MusicPlayer({
     }
     window.addEventListener("jl:pulse", onPulse as EventListener);
 
+    // Ambient color — set by ability activations, persists until changed.
+    function onAmbient(e: Event) {
+      const ce = e as CustomEvent<{ color?: string }>;
+      if (ce.detail?.color) ambientColorRef.current = ce.detail.color;
+    }
+    window.addEventListener("jl:ambient", onAmbient as EventListener);
+
     return () => {
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
       window.removeEventListener("jl:pulse", onPulse as EventListener);
+      window.removeEventListener("jl:ambient", onAmbient as EventListener);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
@@ -267,13 +277,29 @@ export function MusicPlayer({
           inset: 0,
           pointerEvents: "none",
           zIndex: 9998,
-          // Stronger falloff so the border darkening is always visible.
+          // Thicker ring that starts sooner, but doesn't crush all the way to pure black at the edges.
           background:
-            "radial-gradient(ellipse at center, rgba(0,0,0,0) 38%, rgba(0,0,0,0.55) 78%, rgba(0,0,0,0.95) 100%)",
-          // Always-on baseline (0.6) + music breathing + bass beat kick
+            "radial-gradient(ellipse at center, rgba(0,0,0,0) 30%, rgba(0,0,0,0.5) 62%, rgba(0,0,0,0.85) 88%)",
+          // +10% baseline opacity, stronger music reactivity.
           opacity:
-            "calc(0.6 + var(--breath, 0) * 0.2 + var(--beat, 0) * 0.4)",
-          transition: "opacity 180ms cubic-bezier(0.4, 0, 0.2, 1)",
+            "calc(0.7 + var(--breath, 0) * 0.28 + var(--beat, 0) * 0.6)",
+          transition: "opacity 120ms cubic-bezier(0.4, 0, 0.2, 1)",
+        }}
+      />
+      {/* Ambient colored vignette — tinted by last ability used, breathes with the music. */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: "fixed",
+          inset: 0,
+          pointerEvents: "none",
+          zIndex: 9998,
+          background:
+            "radial-gradient(ellipse at center, rgba(var(--amb-color, 120,120,180), 0) 32%, rgba(var(--amb-color, 120,120,180), 0.55) 72%, rgba(var(--amb-color, 120,120,180), 0.9) 92%)",
+          opacity:
+            "calc(0.28 + var(--breath, 0) * 0.22 + var(--beat, 0) * 0.55)",
+          mixBlendMode: "screen",
+          transition: "opacity 120ms cubic-bezier(0.4, 0, 0.2, 1), background 600ms linear",
         }}
       />
       {/* Colored pulse ring for game events (jackpot = gold, loss = red, etc.) */}
@@ -285,12 +311,13 @@ export function MusicPlayer({
           pointerEvents: "none",
           zIndex: 9999,
           background:
-            "radial-gradient(ellipse at center, rgba(var(--pulse-color, 0,0,0), 0) 45%, rgba(var(--pulse-color, 0,0,0), 0.9) 100%)",
-          opacity: "calc(var(--pulse, 0) * 0.85)",
+            "radial-gradient(ellipse at center, rgba(var(--pulse-color, 0,0,0), 0) 40%, rgba(var(--pulse-color, 0,0,0), 1) 95%)",
+          opacity: "calc(var(--pulse, 0) * 1)",
           mixBlendMode: "screen",
           transition: "opacity 90ms linear",
         }}
       />
+
 
 
       <div

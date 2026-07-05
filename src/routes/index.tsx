@@ -1164,6 +1164,18 @@ function GamePage() {
   // ----- Surge activation -----
   function activateSurge(id: AbilityId) {
     if (!has(id) || surgeUsed(id) || spinning || phase !== "play") return;
+    // Ambient vignette color tied to the last ability activated.
+    const ambientColorMap: Record<string, string> = {
+      overwrite: "170,90,255",     // purple
+      reset: "255,220,80",         // gold
+      bite: "255,60,80",           // red
+      basics: "90,230,120",        // green
+      hallucination: "255,110,200", // pink
+      inkingmistake: "80,220,255", // cyan
+      finale: "255,180,60",        // orange
+    };
+    const ac = ambientColorMap[id];
+    if (ac) window.dispatchEvent(new CustomEvent("jl:ambient", { detail: { color: ac } }));
     if (id === "reset") {
       if (!resetSnapshot) {
         pushLog("RESET: no action to undo yet.", "bad");
