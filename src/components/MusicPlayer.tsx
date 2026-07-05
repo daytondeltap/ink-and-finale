@@ -220,10 +220,18 @@ export function MusicPlayer({
     }
     window.addEventListener("jl:pulse", onPulse as EventListener);
 
+    // Ambient color — set by ability activations, persists until changed.
+    function onAmbient(e: Event) {
+      const ce = e as CustomEvent<{ color?: string }>;
+      if (ce.detail?.color) ambientColorRef.current = ce.detail.color;
+    }
+    window.addEventListener("jl:ambient", onAmbient as EventListener);
+
     return () => {
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
       window.removeEventListener("jl:pulse", onPulse as EventListener);
+      window.removeEventListener("jl:ambient", onAmbient as EventListener);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
