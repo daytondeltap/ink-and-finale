@@ -130,6 +130,13 @@ export function MusicPlayer({
       pulseRef.current *= 0.92;
       if (pulseRef.current < 0.001) pulseRef.current = 0;
 
+      // Amplitude — decays toward baseline unless in a "hold" window from a recent big event.
+      const AMP_BASELINE = 0.18;
+      const nowMs = performance.now();
+      if (nowMs >= ampHoldUntilRef.current) {
+        ampRef.current += (AMP_BASELINE - ampRef.current) * 0.025;
+      }
+
       const el = vignetteRef.current;
       if (el) {
         el.style.setProperty("--beat", next.toFixed(3));
@@ -140,6 +147,7 @@ export function MusicPlayer({
       root.style.setProperty("--pulse", pulseRef.current.toFixed(3));
       root.style.setProperty("--pulse-color", pulseColorRef.current);
       root.style.setProperty("--amb-color", ambientColorRef.current);
+      root.style.setProperty("--amp", ampRef.current.toFixed(3));
 
       rafRef.current = requestAnimationFrame(tick);
     };
