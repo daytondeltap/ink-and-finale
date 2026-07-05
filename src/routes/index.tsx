@@ -696,6 +696,18 @@ function GamePage() {
 
   // ----- Trigger a combo: chips fly to center, sprays play, then success + flavor -----
   function triggerCombo(combo: Combo) {
+    // Ambient vignette tint + big intensity swell for combos.
+    const comboColors: Record<ComboId, string> = {
+      invdet:       "80,220,255",   // cyan
+      creative:     "255,110,200",  // pink
+      deadringer:   "255,215,80",   // gold
+      upthegame:    "255,140,60",   // orange
+      disciplined:  "90,230,120",   // green
+      probablyhigh: "200,120,255",  // lavender
+      underverse:   "140,60,220",   // deep purple
+    };
+    window.dispatchEvent(new CustomEvent("jl:ambient", { detail: { color: comboColors[combo.id] } }));
+    window.dispatchEvent(new CustomEvent("jl:intensity", { detail: { value: 1, holdMs: 2800 } }));
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
     // Each chip plays fully, then the next starts. Bigger and slower for max dopamine.
