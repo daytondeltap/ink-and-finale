@@ -696,6 +696,18 @@ function GamePage() {
 
   // ----- Trigger a combo: chips fly to center, sprays play, then success + flavor -----
   function triggerCombo(combo: Combo) {
+    // Ambient vignette tint + big intensity swell for combos.
+    const comboColors: Record<ComboId, string> = {
+      invdet:       "80,220,255",   // cyan
+      creative:     "255,110,200",  // pink
+      deadringer:   "255,215,80",   // gold
+      upthegame:    "255,140,60",   // orange
+      disciplined:  "90,230,120",   // green
+      probablyhigh: "200,120,255",  // lavender
+      underverse:   "140,60,220",   // deep purple
+    };
+    window.dispatchEvent(new CustomEvent("jl:ambient", { detail: { color: comboColors[combo.id] } }));
+    window.dispatchEvent(new CustomEvent("jl:intensity", { detail: { value: 1, holdMs: 2800 } }));
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
     // Each chip plays fully, then the next starts. Bigger and slower for max dopamine.
@@ -994,6 +1006,9 @@ function GamePage() {
       setCoinPop(n => n + 1);
       sfx.success();
       window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: Math.min(1, 0.5 + j / 20), color: j >= 7 ? "255,215,0" : "80,220,255" } }));
+      // Big jackpot vignette swell (scaled with jackpot size).
+      window.dispatchEvent(new CustomEvent("jl:intensity", { detail: { value: Math.min(1, 0.55 + j / 15), holdMs: j >= 7 ? 2500 : 1400 } }));
+      if (j >= 4) window.dispatchEvent(new CustomEvent("jl:ambient", { detail: { color: j >= 7 ? "255,215,0" : "80,220,255" } }));
 
       setFloater({ id: Date.now(), amount: delta, kind: "good" });
       const tier = j >= 7 ? "sick" : j >= 4 ? "good" : "ok";
@@ -1176,6 +1191,12 @@ function GamePage() {
     };
     const ac = ambientColorMap[id];
     if (ac) window.dispatchEvent(new CustomEvent("jl:ambient", { detail: { color: ac } }));
+    // Mythical surges get a big vignette swell; regulars a mild bump.
+    const ab = ABILITIES.find(a => a.id === id);
+    const isMythical = ab?.rarity === "mythical";
+    window.dispatchEvent(new CustomEvent("jl:intensity", {
+      detail: { value: isMythical ? 1 : 0.5, holdMs: isMythical ? 2400 : 900 },
+    }));
     if (id === "reset") {
       if (!resetSnapshot) {
         pushLog("RESET: no action to undo yet.", "bad");

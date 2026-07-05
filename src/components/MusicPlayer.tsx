@@ -64,6 +64,10 @@ export function MusicPlayer({
   const pulseRef = useRef(0);
   const pulseColorRef = useRef<string>("0,0,0");
   const ambientColorRef = useRef<string>("120,120,180");
+  // Overall vignette amplitude — low when nothing's happening, spikes for major
+  // events (combos, mythical abilities, jackpots), then decays back to baseline.
+  const ampRef = useRef(0.18);
+  const ampHoldUntilRef = useRef(0);
 
 
   function announce(track: Track) {
@@ -126,6 +130,13 @@ export function MusicPlayer({
       pulseRef.current *= 0.92;
       if (pulseRef.current < 0.001) pulseRef.current = 0;
 
+      // Amplitude — decays toward baseline unless in a "hold" window from a recent big event.
+      const AMP_BASELINE = 0.18;
+      const nowMs = performance.now();
+      if (nowMs >= ampHoldUntilRef.current) {
+        ampRef.current += (AMP_BASELINE - ampRef.current) * 0.025;
+      }
+
       const el = vignetteRef.current;
       if (el) {
         el.style.setProperty("--beat", next.toFixed(3));
@@ -136,6 +147,7 @@ export function MusicPlayer({
       root.style.setProperty("--pulse", pulseRef.current.toFixed(3));
       root.style.setProperty("--pulse-color", pulseColorRef.current);
       root.style.setProperty("--amb-color", ambientColorRef.current);
+      root.style.setProperty("--amp", ampRef.current.toFixed(3));
 
       rafRef.current = requestAnimationFrame(tick);
     };
@@ -227,11 +239,23 @@ export function MusicPlayer({
     }
     window.addEventListener("jl:ambient", onAmbient as EventListener);
 
+    // Intensity spike — { value: 0..1, holdMs?: number }. Boosts the vignette
+    // amplitude for `holdMs` before decaying back to a low baseline.
+    function onIntensity(e: Event) {
+      const ce = e as CustomEvent<{ value?: number; holdMs?: number }>;
+      const v = Math.max(0, Math.min(1, ce.detail?.value ?? 1));
+      const hold = Math.max(0, ce.detail?.holdMs ?? 1200);
+      ampRef.current = Math.max(ampRef.current, v);
+      ampHoldUntilRef.current = Math.max(ampHoldUntilRef.current, performance.now() + hold);
+    }
+    window.addEventListener("jl:intensity", onIntensity as EventListener);
+
     return () => {
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
       window.removeEventListener("jl:pulse", onPulse as EventListener);
       window.removeEventListener("jl:ambient", onAmbient as EventListener);
+      window.removeEventListener("jl:intensity", onIntensity as EventListener);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
@@ -281,9 +305,11 @@ export function MusicPlayer({
           background:
             "radial-gradient(ellipse at center, rgba(0,0,0,0) 30%, rgba(0,0,0,0.5) 62%, rgba(0,0,0,0.85) 88%)",
           // +10% baseline opacity, stronger music reactivity.
+          // Quiet by default (--amp ~0.18), swells for major events. Music
+          // reactivity is also scaled by amp so idle moments stay calm.
           opacity:
-            "calc(0.7 + var(--breath, 0) * 0.28 + var(--beat, 0) * 0.6)",
-          transition: "opacity 120ms cubic-bezier(0.4, 0, 0.2, 1)",
+            "calc(0.22 + var(--amp, 0.18) * 0.7 + var(--breath, 0) * 0.1 * var(--amp, 0.18) + var(--beat, 0) * 0.55 * var(--amp, 0.18))",
+          transition: "opacity 200ms cubic-bezier(0.4, 0, 0.2, 1)",
         }}
       />
       {/* Ambient colored vignette — tinted by last ability used, breathes with the music. */}
@@ -297,9 +323,9 @@ export function MusicPlayer({
           background:
             "radial-gradient(ellipse at center, rgba(var(--amb-color, 120,120,180), 0) 32%, rgba(var(--amb-color, 120,120,180), 0.55) 72%, rgba(var(--amb-color, 120,120,180), 0.9) 92%)",
           opacity:
-            "calc(0.28 + var(--breath, 0) * 0.22 + var(--beat, 0) * 0.55)",
+            "calc(var(--amp, 0.18) * (0.35 + var(--breath, 0) * 0.25 + var(--beat, 0) * 0.55))",
           mixBlendMode: "screen",
-          transition: "opacity 120ms cubic-bezier(0.4, 0, 0.2, 1), background 600ms linear",
+          transition: "opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), background 600ms linear",
         }}
       />
       {/* Colored pulse ring for game events (jackpot = gold, loss = red, etc.) */}
