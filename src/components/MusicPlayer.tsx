@@ -50,8 +50,11 @@ export function MusicPlayer({
   const playedOverwriteRef = useRef(false);
   const startedRef = useRef(false);
   const lastInkingRef = useRef(0);
+  const pendingTrackRef = useRef<Track | null>(null);
+  const queuedStartRef = useRef(false);
   const [current, setCurrent] = useState<Track | null>(null);
   const [showLabel, setShowLabel] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
   const labelTimer = useRef<number | null>(null);
 
   // Beat-reactive vignette
@@ -163,11 +166,49 @@ export function MusicPlayer({
     // would force a CORS-mode refetch and could block playback.
     a.src = track.url;
     a.volume = 0.4;
+    pendingTrackRef.current = track;
     announce(track);
     a.play().then(() => {
+      pendingTrackRef.current = null;
+      setIsPlaying(true);
       ensureAnalyser();
       if (audioCtxRef.current?.state === "suspended") audioCtxRef.current.resume().catch(() => {});
-    }).catch(() => { /* autoplay blocked; will retry on user gesture */ });
+    }).catch(() => {
+      // Browser gesture policy can block the first attempt. Keep the exact
+      // track queued and retry from the next click/key press.
+      setIsPlaying(false);
+    });
+  }
+
+  function resumeQueuedOrCurrent() {
+    const a = audioRef.current;
+    if (!a) return;
+    if (pendingTrackRef.current) {
+      playTrack(pendingTrackRef.current);
+      return;
+    }
+    if (!a.src) {
+      startedRef.current = true;
+      playTrack(orderRef.current[idxRef.current]);
+      return;
+    }
+    void a.play().then(() => {
+      setIsPlaying(true);
+      ensureAnalyser();
+      if (audioCtxRef.current?.state === "suspended") audioCtxRef.current.resume().catch(() => {});
+    }).catch(() => setIsPlaying(false));
+  }
+
+  function handlePlayPause() {
+    const a = audioRef.current;
+    if (!a) return;
+    if (!a.paused && !a.ended) {
+      a.pause();
+      setIsPlaying(false);
+      return;
+    }
+    startedRef.current = true;
+    resumeQueuedOrCurrent();
   }
 
   function nextFromPlaylist() {
@@ -199,7 +240,7 @@ export function MusicPlayer({
         return;
       }
       a.currentTime = 0;
-      a.play().catch(() => {});
+      resumeQueuedOrCurrent();
     } else {
       prevFromPlaylist();
     }
@@ -220,6 +261,20 @@ export function MusicPlayer({
     }
     window.addEventListener("pointerdown", start);
     window.addEventListener("keydown", start);
+
+    function unlockAudio() {
+      if (!startedRef.current || queuedStartRef.current) return;
+      queuedStartRef.current = true;
+      window.setTimeout(() => {
+        queuedStartRef.current = false;
+        const a = audioRef.current;
+        if (!a || (!a.paused && !a.ended)) return;
+        resumeQueuedOrCurrent();
+      }, 0);
+    }
+    window.addEventListener("pointerup", unlockAudio);
+    window.addEventListener("click", unlockAudio);
+    window.addEventListener("keydown", unlockAudio);
 
     // Reactive-ambience: game events dispatch `jl:pulse` on window.
     // detail: { intensity: 0..1, color?: "r,g,b" }
@@ -253,10 +308,14 @@ export function MusicPlayer({
     return () => {
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
+      window.removeEventListener("pointerup", unlockAudio);
+      window.removeEventListener("click", unlockAudio);
+      window.removeEventListener("keydown", unlockAudio);
       window.removeEventListener("jl:pulse", onPulse as EventListener);
       window.removeEventListener("jl:ambient", onAmbient as EventListener);
       window.removeEventListener("jl:intensity", onIntensity as EventListener);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      audioRef.current?.pause();
     };
   }, []);
 
@@ -278,6 +337,7 @@ export function MusicPlayer({
   }, [inkingTrigger, inkingTrack]);
 
   function handleEnded() {
+    setIsPlaying(false);
     if (current && SPECIAL_NAMES.has(current.name)) {
       playTrack(orderRef.current[idxRef.current]);
       return;
@@ -365,6 +425,15 @@ export function MusicPlayer({
           gap: 6,
         }}
       >
+        <button
+          type="button"
+          onClick={handlePlayPause}
+          aria-label={isPlaying ? "Pause music" : "Play music"}
+          title={isPlaying ? "Pause music" : "Play music"}
+          style={btnStyle}
+        >
+          {isPlaying ? "⏸" : "▶"}
+        </button>
         <button
           type="button"
           onClick={handleRewind}
