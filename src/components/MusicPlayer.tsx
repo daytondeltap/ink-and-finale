@@ -46,13 +46,16 @@ export function MusicPlayer({
   inkingTrack?: "inking" | "nitro";
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const orderRef = useRef<Track[]>(shuffle(PLAYLIST));
+  const orderRef = useRef<Track[]>([]);
+  if (orderRef.current.length === 0) orderRef.current = shuffle(PLAYLIST);
   const idxRef = useRef(0);
   const playedOverwriteRef = useRef(false);
   const startedRef = useRef(false);
   const lastInkingRef = useRef(0);
   const pendingTrackRef = useRef<Track | null>(null);
   const queuedStartRef = useRef(false);
+  const pausedByPlayer = useRef(false);
+  const playAttempt = useRef(0);
   const [current, setCurrent] = useState<Track | null>(null);
   const [showLabel, setShowLabel] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -106,7 +109,12 @@ export function MusicPlayer({
     if (rafRef.current) return; // already running
     const start = performance.now();
     let binsCache: Uint8Array<ArrayBuffer> | null = null;
-    const tick = () => {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let lastFrame = 0;
+    const tick = (time: number) => {
+      rafRef.current = requestAnimationFrame(tick);
+      if (time - lastFrame < 30 || reducedMotion.matches) return;
+      lastFrame = time;
       // Bass energy (0..1) if analyser available (read via ref each frame so
       // the loop picks up the analyser once audio starts).
       let bass = 0;
@@ -153,9 +161,8 @@ export function MusicPlayer({
       root.style.setProperty("--amb-color", ambientColorRef.current);
       root.style.setProperty("--amp", ampRef.current.toFixed(3));
 
-      rafRef.current = requestAnimationFrame(tick);
     };
-    tick();
+    rafRef.current = requestAnimationFrame(tick);
   }
 
 
@@ -169,7 +176,10 @@ export function MusicPlayer({
     a.volume = 0.4;
     pendingTrackRef.current = track;
     announce(track);
+    if (pausedByPlayer.current) return;
+    const attempt = ++playAttempt.current;
     a.play().then(() => {
+      if (attempt !== playAttempt.current || pausedByPlayer.current) return;
       pendingTrackRef.current = null;
       setIsPlaying(true);
       ensureAnalyser();
@@ -177,7 +187,7 @@ export function MusicPlayer({
     }).catch(() => {
       // Browser gesture policy can block the first attempt. Keep the exact
       // track queued and retry from the next click/key press.
-      setIsPlaying(false);
+      if (attempt === playAttempt.current) setIsPlaying(false);
     });
   }
 
@@ -204,10 +214,13 @@ export function MusicPlayer({
     const a = audioRef.current;
     if (!a) return;
     if (!a.paused && !a.ended) {
+      pausedByPlayer.current = true;
+      playAttempt.current += 1;
       a.pause();
       setIsPlaying(false);
       return;
     }
+    pausedByPlayer.current = false;
     startedRef.current = true;
     resumeQueuedOrCurrent();
   }
@@ -264,12 +277,12 @@ export function MusicPlayer({
     window.addEventListener("keydown", start);
 
     function unlockAudio() {
-      if (!startedRef.current || queuedStartRef.current) return;
+      if (!startedRef.current || pausedByPlayer.current || !pendingTrackRef.current || queuedStartRef.current) return;
       queuedStartRef.current = true;
       window.setTimeout(() => {
         queuedStartRef.current = false;
         const a = audioRef.current;
-        if (!a || (!a.paused && !a.ended)) return;
+        if (!a || pausedByPlayer.current || !pendingTrackRef.current || (!a.paused && !a.ended)) return;
         resumeQueuedOrCurrent();
       }, 0);
     }
@@ -315,7 +328,10 @@ export function MusicPlayer({
       window.removeEventListener("jl:pulse", onPulse as EventListener);
       window.removeEventListener("jl:ambient", onAmbient as EventListener);
       window.removeEventListener("jl:intensity", onIntensity as EventListener);
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+      if (labelTimer.current !== null) clearTimeout(labelTimer.current);
+      playAttempt.current += 1;
       audioRef.current?.pause();
     };
   }, []);
