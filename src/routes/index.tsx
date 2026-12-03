@@ -10,6 +10,7 @@ import successA from "@/assets/jsr-success.mp3.asset.json";
 import cancelA from "@/assets/jsr-cancel.mp3.asset.json";
 import overwriteBtnAsset from "@/assets/overwrite-btn.png.asset.json";
 import resetBtnAsset from "@/assets/reset-btn.png.asset.json";
+import { assetUrl } from "@/lib/asset-url";
 import { MusicPlayer } from "@/components/MusicPlayer";
 
 function ChipFace({ id, name, color }: { id: string; name: string; color: string }) {
@@ -17,7 +18,7 @@ function ChipFace({ id, name, color }: { id: string; name: string; color: string
     return (
       <img
         className="chip-image-bare"
-        src={overwriteBtnAsset.url}
+        src={assetUrl(overwriteBtnAsset.url)}
         alt={name}
         draggable={false}
       />
@@ -27,7 +28,7 @@ function ChipFace({ id, name, color }: { id: string; name: string; color: string
     return (
       <img
         className="chip-image-bare"
-        src={resetBtnAsset.url}
+        src={assetUrl(resetBtnAsset.url)}
         alt={name}
         draggable={false}
       />
@@ -275,7 +276,7 @@ function useSfx() {
     let pool = cache.current.get(url);
     if (!pool) {
       pool = Array.from({ length: 4 }, () => {
-        const a = new Audio(url);
+        const a = new Audio(assetUrl(url));
         a.preload = "auto";
         return a;
       });
@@ -341,7 +342,7 @@ interface ComboFlash {
   delay: number;
 }
 
-function GamePage() {
+export function GamePage() {
   const sfx = useSfx();
 
   const [money, setMoney] = useState(STARTING_MONEY);

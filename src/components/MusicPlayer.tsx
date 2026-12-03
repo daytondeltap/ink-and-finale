@@ -1,3 +1,4 @@
+import { assetUrl } from "@/lib/asset-url";
 import { useEffect, useRef, useState } from "react";
 
 import bigShot from "@/assets/song-big-shot.mp3.asset.json";
@@ -164,7 +165,7 @@ export function MusicPlayer({
     if (!a) return;
     // Same-origin asset URLs (/__l5e/...) — no crossOrigin needed; setting it
     // would force a CORS-mode refetch and could block playback.
-    a.src = track.url;
+    a.src = assetUrl(track.url);
     a.volume = 0.4;
     pendingTrackRef.current = track;
     announce(track);
