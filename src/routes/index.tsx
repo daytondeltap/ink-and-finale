@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { BookOpen, Crosshair, Drum, Flag, Footprints, Gem, Mountain, Music2, Repeat2, Skull, Sparkles, X, Zap } from "lucide-react";
+import { BookOpen, Crosshair, X, Zap } from "lucide-react";
 
 import sprayA1 from "@/assets/jsr-spray-1.mp3.asset.json";
 import sprayA2 from "@/assets/jsr-spray-2.mp3.asset.json";
@@ -8,59 +8,20 @@ import sprayA3 from "@/assets/jsr-spray-3.mp3.asset.json";
 import sprayA4 from "@/assets/jsr-spray-4.mp3.asset.json";
 import successA from "@/assets/jsr-success.mp3.asset.json";
 import cancelA from "@/assets/jsr-cancel.mp3.asset.json";
-import overwriteBtnAsset from "@/assets/overwrite-btn.png.asset.json";
-import resetBtnAsset from "@/assets/reset-btn.png.asset.json";
 import { freshArcadeChips, isLongSurge, targetOutcome, wagerBand, type TargetSurge } from "@/lib/arcade-chips";
 import { assetUrl } from "@/lib/asset-url";
+import { CabinetSprite, JackpotSparks, ReelFace } from "@/components/CabinetSprite";
 import { BeatChallenge } from "@/components/BeatChallenge";
 import { MusicPlayer } from "@/components/MusicPlayer";
 
-const chipIcons = {
-  strawberry: Gem,
-  honk: Footprints,
-  rhythm: Drum,
-  rock: Mountain,
-  nohit: Sparkles,
-  wild: Zap,
-  bones: Skull,
-  lap: Flag,
-  style: Music2,
-  encore: Repeat2,
-  orbital: Crosshair,
-};
-
-function ChipFace({ id, name, color }: { id: string; name: string; color: string }) {
-  if (id === "overwrite") {
-    return (
-      <img
-        className="chip-image-bare"
-        src={assetUrl(overwriteBtnAsset.url)}
-        alt={name}
-        draggable={false}
-      />
-    );
-  }
-  if (id === "reset") {
-    return (
-      <img
-        className="chip-image-bare"
-        src={assetUrl(resetBtnAsset.url)}
-        alt={name}
-        draggable={false}
-      />
-    );
-  }
-  const Icon = chipIcons[id as keyof typeof chipIcons];
+function ChipFace({ id, name }: { id: AbilityId; name: string }) {
   return (
-    <div className="chip-inner">
-      {Icon && <Icon className="chip-symbol" aria-hidden="true" style={{ color }} />}
-      <div className="chip-name font-pixel text-[8px] leading-tight" style={{ color }}>
-        {name}
-      </div>
-    </div>
+    <>
+      <CabinetSprite frame={id} className="chip-art" />
+      <span className="chip-name">{name}</span>
+    </>
   );
 }
-
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -96,7 +57,17 @@ type AbilityId =
   | "finale"
   | "reset"
   | "refraction"
-  | keyof typeof chipIcons;
+  | "strawberry"
+  | "honk"
+  | "rhythm"
+  | "rock"
+  | "nohit"
+  | "wild"
+  | "bones"
+  | "lap"
+  | "style"
+  | "encore"
+  | "orbital";
 
 
 interface Ability {
@@ -563,12 +534,13 @@ export function GamePage() {
   const [debugMoney, setDebugMoney] = useState("");
   const [debugCredits, setDebugCredits] = useState("");
   const [debugLevel, setDebugLevel] = useState("");
+  const [debugChip, setDebugChip] = useState<AbilityId | "">("");
   const upSeqRef = useRef(0);
   const downSeqRef = useRef(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "ArrowUp") {
         upSeqRef.current += 1; downSeqRef.current = 0;
         if (upSeqRef.current >= 10) { setDebugOpen(true); upSeqRef.current = 0; }
@@ -720,22 +692,38 @@ export function GamePage() {
     rollShop();
   }
 
+  function addOwnedChip(id: AbilityId) {
+    setOwned(current => current.includes(id) ? current : [...current, id]);
+    setShop(current => current.filter(chip => chip !== id));
+    setSelectedShopChip(current => current === id ? null : current);
+  }
+
+  function grantDebugChip(id: AbilityId) {
+    if (!debugOpen || phase !== "play" || spinLock.current || quantumSims || owned.includes(id)) return;
+    addOwnedChip(id);
+    setDebugChip("");
+    pushLog(`DEBUG GRANT · ${CHIP_BY_ID[id].name}`, "info");
+  }
+
+  function grantRandomDebugChip() {
+    const available = ABILITIES.filter(chip => !owned.includes(chip.id));
+    if (available.length) grantDebugChip(flavorPick(available).id);
+  }
+
   function buyAbility(id: AbilityId) {
     if (bossActive("chip_shop")) { pushLog("CHIP SHOP boss: cannot buy chips this round", "bad"); return; }
-    const ab = ABILITIES.find(a => a.id === id)!;
+    const ab = CHIP_BY_ID[id];
     const cost = ab.cost ?? 3;
     if (credits < cost) { pushLog(`Need ${cost} credits to buy a chip`, "bad"); return; }
     if (phase !== "shop" || !shop.includes(id) || owned.includes(id)) return;
     setCredits(c => c - cost);
-    setOwned(o => [...o, id]);
-    setDiscoveredAbilities(d => {
-      if (d.includes(id)) return d;
-      const next = [...d, id];
+    addOwnedChip(id);
+    setDiscoveredAbilities(current => {
+      if (current.includes(id)) return current;
+      const next = [...current, id];
       try { window.localStorage.setItem("jl_discovered_abilities", JSON.stringify(next)); } catch { /* ignore */ }
       return next;
     });
-    setShop(s => s.filter(x => x !== id));
-    setSelectedShopChip(null);
     pushLog(`Bought ${ab.name}!`, "good");
   }
 
@@ -826,14 +814,11 @@ export function GamePage() {
       probablyhigh: "200,120,255",  // lavender
       underverse:   "140,60,220",   // deep purple
     };
-    window.dispatchEvent(new CustomEvent("jl:ambient", { detail: { color: comboColors[combo.id] } }));
-    window.dispatchEvent(new CustomEvent("jl:intensity", { detail: { value: 1, holdMs: 2800 } }));
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
-    // Each chip plays fully, then the next starts. Bigger and slower for max dopamine.
-    const PER_CHIP_MS = 1400;
-    // When each chip is roughly at peak/center, ~45% of duration in
-    const LANDING_MS = Math.round(PER_CHIP_MS * 0.45);
+    const STAMP_MS = 580;
+    const STAMP_GAP_MS = 125;
+    const LANDING_MS = 245;
 
     const flyers: ComboFlyer[] = combo.parts.map((aid, idx) => {
       const a = ABILITIES.find(x => x.id === aid)!;
@@ -853,7 +838,7 @@ export function GamePage() {
         color: a.color,
         dx,
         dy,
-        delay: idx * PER_CHIP_MS,
+        delay: idx * STAMP_GAP_MS,
       };
     });
     setComboFlyers((prev) => [...prev, ...flyers]);
@@ -871,7 +856,7 @@ export function GamePage() {
     });
 
     // After every chip has fully played, show flavor + success
-    const finaleAt = flyers.length * PER_CHIP_MS;
+    const finaleAt = STAMP_MS + (flyers.length - 1) * STAMP_GAP_MS;
     setTimeout(() => {
       sfx.success();
       setFlavor({ id: Date.now() + Math.random(), text: combo.flavor, tier: "sick" });
@@ -1185,9 +1170,6 @@ export function GamePage() {
       setCoinPop(n => n + 1);
       sfx.success();
       window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { intensity: Math.min(1, 0.5 + j / 20), color: j >= 7 ? "255,215,0" : "80,220,255" } }));
-      // Big jackpot vignette swell (scaled with jackpot size).
-      window.dispatchEvent(new CustomEvent("jl:intensity", { detail: { value: Math.min(1, 0.55 + j / 15), holdMs: j >= 7 ? 2500 : 1400 } }));
-      if (j >= 4) window.dispatchEvent(new CustomEvent("jl:ambient", { detail: { color: j >= 7 ? "255,215,0" : "80,220,255" } }));
 
       setFloater({ id: Date.now(), amount: delta, kind: "good" });
       const tier = j >= 7 ? "sick" : j >= 4 ? "good" : "ok";
@@ -1506,8 +1488,8 @@ export function GamePage() {
       pushLog("ENCORE ARMED · Win for a free spin", "info");
       return;
     }
-    // Ambient vignette color tied to the last ability activated.
-    const ambientColorMap: Record<string, string> = {
+    // Match the marquee flash to the chip
+    const surgeLampColors: Partial<Record<AbilityId, string>> = {
       overwrite: "170,90,255",     // purple
       reset: "255,220,80",         // gold
       bite: "255,60,80",           // red
@@ -1515,15 +1497,14 @@ export function GamePage() {
       hallucination: "255,110,200", // pink
       inkingmistake: "80,220,255", // cyan
       finale: "255,180,60",        // orange
+      rhythm: "236,160,172",
+      orbital: "154,220,170",
+      encore: "165,211,207",
+      wild: "243,210,134",
+      quantum: "165,211,207",
     };
-    const ac = ambientColorMap[id];
-    if (ac) window.dispatchEvent(new CustomEvent("jl:ambient", { detail: { color: ac } }));
-    // Mythical surges get a big vignette swell; regulars a mild bump.
-    const ab = ABILITIES.find(a => a.id === id);
-    const isMythical = ab?.rarity === "mythical";
-    window.dispatchEvent(new CustomEvent("jl:intensity", {
-      detail: { value: isMythical ? 1 : 0.5, holdMs: isMythical ? 2400 : 900 },
-    }));
+    const ac = surgeLampColors[id];
+    if (ac) window.dispatchEvent(new CustomEvent("jl:pulse", { detail: { color: ac, intensity: 0.65 } }));
     if (id === "reset") {
       if (!resetSnapshot) {
         pushLog("RESET: no action to undo yet", "bad");
@@ -1784,6 +1765,7 @@ export function GamePage() {
     setLapReward(0);
     setStrikeFlash(0);
     setSelectedShopChip(null);
+    setDebugChip("");
     setBiteFxReel(null);
     setFloater(null);
     setFlavor(null);
@@ -1799,7 +1781,7 @@ export function GamePage() {
     <div className="min-h-screen w-full px-4 py-6 md:px-8">
       <MusicPlayer ownsOverwrite={owned.includes("overwrite")} inkingTrigger={inkingTrigger} inkingTrack={inkingTrack} />
       {/* Top bar */}
-      <header className="mx-auto mb-6 flex max-w-6xl flex-col items-center gap-2 text-center">
+      <header className="cabinet-marquee mx-auto mb-6 flex max-w-6xl flex-col items-center gap-2 text-center">
         <div className="marquee-lights h-2 w-48" />
         <h1 className="text-2xl md:text-4xl neon-text-yellow tracking-widest">JACKPOT LEVERS</h1>
         <div className="marquee-lights h-2 w-48" />
@@ -1868,7 +1850,7 @@ export function GamePage() {
 
 
           <div className="pixel-panel rounded-md p-3 sm:p-6"><div key={`shake-${shake}`} className={`rounded-md ${shake ? "animate-shake" : ""}`}>
-            <div className="relative mx-auto max-w-md">
+            <div className="relative mx-auto max-w-xl">
               <div className="mb-3 rounded-sm border-4 border-border bg-secondary p-3">
                 <div className="flex items-end justify-between gap-2">
                   <div className="font-display text-sm text-muted-foreground">Jackpot Roll</div>
@@ -1943,9 +1925,11 @@ export function GamePage() {
                 </div>
               )}
               <div
-                className={`relative grid gap-1 rounded-sm border-4 border-border p-2 sm:gap-3 sm:p-4 ${lastJackpot !== null ? "animate-jackpot" : ""}`}
-                style={{ background: "var(--felt-dark)", gridTemplateColumns: `repeat(${reelCount}, minmax(0, 1fr))` }}
+                className="reel-bank relative grid gap-1 p-2 sm:gap-3 sm:p-4"
+                data-jackpot={lastJackpot !== null}
+                style={{ gridTemplateColumns: `repeat(${reelCount}, minmax(0, 1fr))` }}
               >
+                {lastJackpot !== null && <JackpotSparks key={coinPop} />}
                 {strikeFlash > 0 && <div key={strikeFlash} className="orbital-strike" aria-hidden="true" onAnimationEnd={() => setStrikeFlash(0)} />}
                 {reels.slice(0, reelCount).map((d, i) => {
                   const locked = savedSlot?.index === i;
@@ -1955,7 +1939,7 @@ export function GamePage() {
                   return (
                     <div
                       key={i}
-                      className={`slot-cell relative ${reelCount > 5 ? "h-16 sm:h-20" : "h-20 sm:h-28"} overflow-hidden ${arcade.orbitalDigit === d && reelStatus[i] === "stopped" && !isDisabledSlot && spinning ? "orbital-target" : ""} ${lastJackpot !== null ? "animate-jackpot-pulse" : ""} ${bitingMode ? "bite-target" : ""} ${biteHere ? "bite-fx" : ""}`}
+                      className={`slot-cell relative ${reelCount > 5 ? "h-16 sm:h-20" : "h-20 sm:h-28"} overflow-hidden ${arcade.orbitalDigit === d && reelStatus[i] === "stopped" && !isDisabledSlot && spinning ? "orbital-target" : ""} ${bitingMode ? "bite-target" : ""} ${biteHere ? "bite-fx" : ""}`}
                       style={{
                         ...(locked ? { boxShadow: "inset 0 0 0 4px var(--neon-purple), inset 0 6px 0 0 color-mix(in oklab, white 60%, transparent), inset 0 -6px 0 0 color-mix(in oklab, black 25%, transparent)" } : {}),
                         ...(isDisabledSlot ? { opacity: 0.4, filter: "grayscale(1)" } : {}),
@@ -1963,15 +1947,7 @@ export function GamePage() {
                       }}
                     >
 
-                      <div
-                        className={`flex h-full w-full items-center justify-center ${reelCount > 5 ? "text-xl sm:text-3xl" : "text-4xl md:text-6xl"} ${
-                          reelStatus[i] === "spinning" ? "reel-track" :
-                          reelStatus[i] === "stopping" ? "reel-track stopping" :
-                          "reel-track stopped"
-                        }`}
-                      >
-                        {d}
-                      </div>
+                      <ReelFace digit={d} motion={reelStatus[i] ?? "stopped"} />
                       {biteHere && (
                         <span key={biteFxReel?.id} className="bite-mark">CHOMP!</span>
                       )}
@@ -2047,11 +2023,11 @@ export function GamePage() {
                 </div>
                 <button
                   key={`lever-${leverPull}`}
-                  className={`pixel-btn self-end px-6 py-3 text-base ${leverPull ? "animate-lever" : ""}`}
+                  className={`pixel-btn cabinet-lever flex min-h-14 items-center justify-center gap-2 self-end px-4 py-2 text-sm ${leverPull ? "animate-lever" : ""}`}
                   onClick={spin}
                   disabled={!canSpin}
-                  style={{ background: "var(--neon-red)", color: "white" }}
                 >
+                  <CabinetSprite frame="lever" className="lever-art" />
                   {spinning ? "SPIN..." : "PULL LEVER"}
                 </button>
               </div>
@@ -2149,11 +2125,11 @@ export function GamePage() {
                     <div key={id} className="text-center">
                       <div
                         ref={(el) => { chipRefs.current.set(id, el); }}
-                        className={`chip chip-hover ${isSurge && !used ? "surge-ready" : ""} ${isSurge && used ? "surge-used" : ""}`}
-                        style={{ ["--chip-color"]: a.color, animationDelay: `${owned.indexOf(id) * 0.2}s`, opacity: isDisabled ? 0.35 : undefined, filter: isDisabled ? "grayscale(1)" : undefined } as CSSProperties}
+                        className={`chip chip-hover ${canActivate ? "surge-ready" : ""} ${isSurge && used ? "surge-used" : ""}`}
+                        style={{ "--chip-color": a.color, opacity: isDisabled ? 0.46 : undefined } as CSSProperties}
                         title={a.description}
                       >
-                        <ChipFace id={a.id} name={a.name} color={a.color} />
+                        <ChipFace id={a.id} name={a.name} />
                         {isSurge && id !== "lap" && (
                           <button className="chip-activate" type="button" aria-label={`Activate ${a.name}`}
                             disabled={!canActivate} onClick={() => activateSurge(id)}
@@ -2217,6 +2193,7 @@ export function GamePage() {
             ["--chip-color"]: f.color,
             ["--jx"]: `${f.dx}px`,
             ["--jy"]: `${f.dy}px`,
+            ["--stamp-x"]: f.delay === 0 ? "-49px" : "49px",
             animationDelay: `${f.delay}ms`,
           } as CSSProperties}
         >
@@ -2224,7 +2201,7 @@ export function GamePage() {
             className="chip"
             style={{ ["--chip-color"]: f.color, width: "100%", height: "100%" } as CSSProperties}
           >
-            <ChipFace id={f.abilityId} name={ABILITIES.find(a => a.id === f.abilityId)!.name} color={f.color} />
+            <ChipFace id={f.abilityId} name={CHIP_BY_ID[f.abilityId].name} />
           </div>
         </div>
       ))}
@@ -2395,7 +2372,7 @@ export function GamePage() {
                           className={`chip chip-hover ${selected ? "chip-selected" : ""}`}
                           style={{ ["--chip-color"]: a.color } as CSSProperties}
                         >
-                          <ChipFace id={a.id} name={a.name} color={a.color} />
+                          <ChipFace id={a.id} name={a.name} />
                         </div>
                         <div className="font-pixel text-[10px] neon-text-yellow">
                           {a.cost ?? 3}¢{a.rarity === "mythical" ? " ★" : ""}
@@ -2417,9 +2394,9 @@ export function GamePage() {
                     );
                     return (
                       <div className="animate-log-pop flex flex-col items-start gap-3 md:flex-row md:items-center">
-                        <div className="w-24 shrink-0">
+                        <div className="w-24 shrink-0" aria-hidden="true">
                           <div className="chip" style={{ ["--chip-color"]: a.color } as CSSProperties}>
-                            <ChipFace id={a.id} name={a.name} color={a.color} />
+                            <ChipFace id={a.id} name={a.name} />
                           </div>
                         </div>
                         <div className="flex-1">
@@ -2669,13 +2646,13 @@ export function GamePage() {
             </p>
             <div className="flex flex-wrap items-end justify-center gap-4 py-4">
               {[
-                { name: "Green",  color: "#22c55e" },
-                { name: "Cyan",   color: "#22d3ee" },
-                { name: "Blue",   color: "#3b82f6" },
-                { name: "Purple", color: "#a855f7" },
-                { name: "Pink",   color: "#ec4899" },
-                { name: "Red",    color: "#ef4444" },
-                { name: "Gold",   color: "#f59e0b" },
+                { name: "Green",  color: "#22c55e", frame: "dye-green" as const },
+                { name: "Cyan",   color: "#22d3ee", frame: "dye-cyan" as const },
+                { name: "Blue",   color: "#3b82f6", frame: "dye-blue" as const },
+                { name: "Purple", color: "#a855f7", frame: "dye-purple" as const },
+                { name: "Pink",   color: "#ec4899", frame: "dye-pink" as const },
+                { name: "Red",    color: "#ef4444", frame: "dye-red" as const },
+                { name: "Gold",   color: "#f59e0b", frame: "dye-gold" as const },
               ].map(d => (
                 <button
                   key={d.name}
@@ -2684,31 +2661,7 @@ export function GamePage() {
                   className="group flex flex-col items-center gap-1 transition-transform hover:-translate-y-1"
                   style={{ background: "transparent", border: "none", cursor: "pointer" }}
                 >
-                  <svg
-                    width="56"
-                    height="96"
-                    viewBox="0 0 7 12"
-                    shapeRendering="crispEdges"
-                    style={{ imageRendering: "pixelated", filter: `drop-shadow(0 0 4px ${d.color})` }}
-                  >
-                    {/* cap */}
-                    <rect x="2" y="0" width="3" height="1" fill="#e5e7eb" />
-                    <rect x="2" y="1" width="3" height="1" fill="#9ca3af" />
-                    {/* neck */}
-                    <rect x="3" y="2" width="1" height="1" fill="#ffffff" />
-                    {/* bottle outline */}
-                    <rect x="1" y="3" width="5" height="1" fill="#ffffff" />
-                    <rect x="0" y="4" width="1" height="7" fill="#ffffff" />
-                    <rect x="6" y="4" width="1" height="7" fill="#ffffff" />
-                    <rect x="1" y="11" width="5" height="1" fill="#ffffff" />
-                    {/* liquid */}
-                    <rect x="1" y="4" width="5" height="7" fill={d.color} />
-                    {/* highlight */}
-                    <rect x="1" y="4" width="1" height="5" fill="#ffffff" fillOpacity="0.45" />
-                    {/* shadow at bottom */}
-                    <rect x="1" y="10" width="5" height="1" fill="#000000" fillOpacity="0.35" />
-                  </svg>
-
+                  <CabinetSprite frame={d.frame} className="dye-art" />
                   <span className="font-pixel text-[10px]" style={{ color: d.color }}>{d.name.toUpperCase()}</span>
                 </button>
               ))}
@@ -2729,10 +2682,10 @@ export function GamePage() {
       )}
 
       {debugOpen && (
-        <div className="fixed bottom-4 right-4 z-[100] w-[280px] rounded-sm border-4 border-[var(--neon-green)] bg-black/95 p-3 font-pixel text-xs text-[var(--neon-green)] shadow-[0_0_20px_var(--neon-green)]">
+        <div className="debug-panel fixed bottom-4 right-4 z-[100] max-h-[calc(100dvh-2rem)] w-[min(310px,calc(100%-2rem))] overflow-y-auto border-4 border-[var(--neon-green)] bg-black/95 p-3 font-pixel text-xs text-[var(--neon-green)]">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm">DEBUG MENU</span>
-            <button className="text-[var(--neon-pink)]" onClick={() => setDebugOpen(false)}>X</button>
+            <button className="text-[var(--neon-pink)]" aria-label="Close debug menu" onClick={() => setDebugOpen(false)}>X</button>
           </div>
           <div className="mb-1 text-[10px] text-muted-foreground">↑x10 open · ↓x10 close</div>
           <div className="mb-1 text-[10px]">money: {money} · credits: {credits} · lvl: {round.level}</div>
@@ -2743,6 +2696,34 @@ export function GamePage() {
           <label className="mt-2 block text-[10px]">SET ROUND/LEVEL</label>
           <input className="w-full border border-[var(--neon-green)] bg-black px-2 py-1 text-white" value={debugLevel} onChange={e => setDebugLevel(e.target.value)} placeholder="e.g. 5" />
           <button className="pixel-btn mt-3 w-full px-2 py-2 text-xs" style={{ background: "var(--neon-green)", color: "black" }} onClick={applyDebug}>APPLY</button>
+          <fieldset className="mt-4 border-t-2 border-[var(--neon-green)] pt-2">
+            <legend className="pr-2 text-[10px]">CHIP GRANT</legend>
+            <label className="sr-only" htmlFor="debug-chip">Chip to grant</label>
+            <select id="debug-chip" className="mb-2 w-full border border-[var(--neon-green)] bg-black px-2 py-2 font-display text-base text-white"
+              value={debugChip} onChange={event => setDebugChip(event.target.value as AbilityId | "")}
+            >
+              <option value="">Choose a chip</option>
+              {["Regular", "Mythical"].map(group => (
+                <optgroup key={group} label={group}>
+                  {ABILITIES.filter(chip => Boolean(chip.rarity) === (group === "Mythical")).map(chip => (
+                    <option key={chip.id} value={chip.id} disabled={owned.includes(chip.id)}>
+                      {chip.name}{owned.includes(chip.id) ? " · Owned" : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <button className="pixel-btn px-2 py-2 text-[9px]" type="button"
+                disabled={!debugChip || owned.includes(debugChip) || phase !== "play" || spinning}
+                onClick={() => { if (debugChip) grantDebugChip(debugChip); }}
+              >Grant chip</button>
+              <button className="pixel-btn px-2 py-2 text-[9px]" type="button"
+                disabled={owned.length === ABILITIES.length || phase !== "play" || spinning}
+                onClick={grantRandomDebugChip}
+              >Grant random</button>
+            </div>
+          </fieldset>
           <button
             className="pixel-btn mt-2 w-full px-2 py-2 text-xs"
             style={{ background: "var(--neon-yellow)", color: "black" }}
@@ -2818,10 +2799,9 @@ function TimelineReels({ final, delay, onDone }: { final: number[]; delay: numbe
       {display.map((d, i) => (
         <div
           key={i}
-          className={`slot-cell flex h-14 items-center justify-center text-2xl overflow-hidden ${status[i] !== "stopped" ? "animate-pulse" : ""}`}
-          style={{ filter: status[i] === "spinning" ? "blur(1px)" : "none" }}
+          className="slot-cell h-14 overflow-hidden"
         >
-          {d}
+          <ReelFace digit={d} motion={status[i]} />
         </div>
       ))}
     </div>

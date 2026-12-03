@@ -61,22 +61,12 @@ export function MusicPlayer({
   const [isPlaying, setIsPlaying] = useState(false);
   const labelTimer = useRef<number | null>(null);
 
-  // Beat-reactive vignette
-  const vignetteRef = useRef<HTMLDivElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const rafRef = useRef<number | null>(null);
   const smoothRef = useRef(0);
   const pulseRef = useRef(0);
   const pulseColorRef = useRef<string>("0,0,0");
-  const ambientColorRef = useRef<string>("120,120,180");
-  // Overall vignette amplitude — low when nothing's happening, spikes for major
-  // events (combos, mythical abilities, jackpots), then decays back to baseline.
-  const ampRef = useRef(0.18);
-  const ampHoldUntilRef = useRef(0);
-
-
   function announce(track: Track) {
     setCurrent(track);
     setShowLabel(true);
@@ -97,20 +87,21 @@ export function MusicPlayer({
       src.connect(analyser);
       analyser.connect(ctx.destination);
       audioCtxRef.current = ctx;
-      sourceRef.current = src;
       analyserRef.current = analyser;
-      startVignetteLoop();
+      startLampLoop();
     } catch {
       /* CORS or unsupported — silently ignore */
     }
   }
 
-  function startVignetteLoop() {
+  function startLampLoop() {
     if (rafRef.current) return; // already running
-    const start = performance.now();
     let binsCache: Uint8Array<ArrayBuffer> | null = null;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let lastFrame = 0;
+    let paintedBeat = "";
+    let paintedPulse = "";
+    let paintedColor = "";
     const tick = (time: number) => {
       rafRef.current = requestAnimationFrame(tick);
       if (time - lastFrame < 30 || reducedMotion.matches) return;
@@ -134,33 +125,21 @@ export function MusicPlayer({
       const next = bass > prev ? prev + (bass - prev) * 0.6 : prev + (bass - prev) * 0.12;
       smoothRef.current = next;
 
-      // Smooth sinusoidal "breathing" (bob) ~ 6s cycle, cosine easing 0..1
-      const t = (performance.now() - start) / 1000;
-      const breath = 0.5 - 0.5 * Math.cos((t / 6) * Math.PI * 2);
-
-      // Game-event pulse — exponential decay toward 0 (~250ms half-life)
-      pulseRef.current *= 0.92;
+      pulseRef.current *= 0.88;
       if (pulseRef.current < 0.001) pulseRef.current = 0;
-
-      // Amplitude — decays toward baseline unless in a "hold" window from a recent big event.
-      const AMP_BASELINE = 0.18;
-      const nowMs = performance.now();
-      if (nowMs >= ampHoldUntilRef.current) {
-        ampRef.current += (AMP_BASELINE - ampRef.current) * 0.025;
+      const lamp = document.documentElement.style;
+      const beat = next.toFixed(3);
+      const pulse = pulseRef.current.toFixed(3);
+      const color = pulseRef.current ? pulseColorRef.current : "";
+      if (paintedBeat !== beat) lamp.setProperty("--beat", beat);
+      if (paintedPulse !== pulse) lamp.setProperty("--pulse", pulse);
+      if (paintedColor !== color) {
+        if (color) lamp.setProperty("--pulse-color", color);
+        else lamp.removeProperty("--pulse-color");
       }
-
-      const el = vignetteRef.current;
-      if (el) {
-        el.style.setProperty("--beat", next.toFixed(3));
-        el.style.setProperty("--breath", breath.toFixed(3));
-      }
-      // Pulse vars live on <html> so both overlay layers can read them.
-      const root = document.documentElement;
-      root.style.setProperty("--pulse", pulseRef.current.toFixed(3));
-      root.style.setProperty("--pulse-color", pulseColorRef.current);
-      root.style.setProperty("--amb-color", ambientColorRef.current);
-      root.style.setProperty("--amp", ampRef.current.toFixed(3));
-
+      paintedBeat = beat;
+      paintedPulse = pulse;
+      paintedColor = color;
     };
     rafRef.current = requestAnimationFrame(tick);
   }
@@ -262,9 +241,7 @@ export function MusicPlayer({
 
   // Start playback on first user gesture (autoplay policy).
   useEffect(() => {
-    // Kick off the vignette loop immediately so breathing works even before
-    // audio starts (analyser will attach later once playback begins).
-    startVignetteLoop();
+    startLampLoop();
 
     function start() {
       if (startedRef.current) return;
@@ -290,8 +267,7 @@ export function MusicPlayer({
     window.addEventListener("click", unlockAudio);
     window.addEventListener("keydown", unlockAudio);
 
-    // Reactive-ambience: game events dispatch `jl:pulse` on window.
-    // detail: { intensity: 0..1, color?: "r,g,b" }
+    // Game events briefly light the cabinet marquee
     function onPulse(e: Event) {
       const ce = e as CustomEvent<{ intensity?: number; color?: string }>;
       const i = Math.max(0, Math.min(1, ce.detail?.intensity ?? 0.6));
@@ -301,24 +277,6 @@ export function MusicPlayer({
     }
     window.addEventListener("jl:pulse", onPulse as EventListener);
 
-    // Ambient color — set by ability activations, persists until changed.
-    function onAmbient(e: Event) {
-      const ce = e as CustomEvent<{ color?: string }>;
-      if (ce.detail?.color) ambientColorRef.current = ce.detail.color;
-    }
-    window.addEventListener("jl:ambient", onAmbient as EventListener);
-
-    // Intensity spike — { value: 0..1, holdMs?: number }. Boosts the vignette
-    // amplitude for `holdMs` before decaying back to a low baseline.
-    function onIntensity(e: Event) {
-      const ce = e as CustomEvent<{ value?: number; holdMs?: number }>;
-      const v = Math.max(0, Math.min(1, ce.detail?.value ?? 1));
-      const hold = Math.max(0, ce.detail?.holdMs ?? 1200);
-      ampRef.current = Math.max(ampRef.current, v);
-      ampHoldUntilRef.current = Math.max(ampHoldUntilRef.current, performance.now() + hold);
-    }
-    window.addEventListener("jl:intensity", onIntensity as EventListener);
-
     return () => {
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
@@ -326,8 +284,6 @@ export function MusicPlayer({
       window.removeEventListener("click", unlockAudio);
       window.removeEventListener("keydown", unlockAudio);
       window.removeEventListener("jl:pulse", onPulse as EventListener);
-      window.removeEventListener("jl:ambient", onAmbient as EventListener);
-      window.removeEventListener("jl:intensity", onIntensity as EventListener);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
       if (labelTimer.current !== null) clearTimeout(labelTimer.current);
@@ -366,60 +322,7 @@ export function MusicPlayer({
     <>
       <audio ref={audioRef} onEnded={handleEnded} preload="auto" />
 
-      {/* Reactive ambience vignette:
-          - baseline "breathing" (smooth cosine, ~6s)
-          - audio bass reactivity
-          - game-event pulses (colored, decays exponentially) */}
-      <div
-        ref={vignetteRef}
-        aria-hidden="true"
-        style={{
-          position: "fixed",
-          inset: 0,
-          pointerEvents: "none",
-          zIndex: 9998,
-          // Thicker ring that starts sooner, but doesn't crush all the way to pure black at the edges.
-          background:
-            "radial-gradient(ellipse at center, rgba(0,0,0,0) 30%, rgba(0,0,0,0.5) 62%, rgba(0,0,0,0.85) 88%)",
-          // +10% baseline opacity, stronger music reactivity.
-          // Quiet by default (--amp ~0.18), swells for major events. Music
-          // reactivity is also scaled by amp so idle moments stay calm.
-          opacity:
-            "calc(0.22 + var(--amp, 0.18) * 0.7 + var(--breath, 0) * 0.1 * var(--amp, 0.18) + var(--beat, 0) * 0.55 * var(--amp, 0.18))",
-          transition: "opacity 200ms cubic-bezier(0.4, 0, 0.2, 1)",
-        }}
-      />
-      {/* Ambient colored vignette — tinted by last ability used, breathes with the music. */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: "fixed",
-          inset: 0,
-          pointerEvents: "none",
-          zIndex: 9998,
-          background:
-            "radial-gradient(ellipse at center, rgba(var(--amb-color, 120,120,180), 0) 32%, rgba(var(--amb-color, 120,120,180), 0.55) 72%, rgba(var(--amb-color, 120,120,180), 0.9) 92%)",
-          opacity:
-            "calc(var(--amp, 0.18) * (0.35 + var(--breath, 0) * 0.25 + var(--beat, 0) * 0.55))",
-          mixBlendMode: "screen",
-          transition: "opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), background 600ms linear",
-        }}
-      />
-      {/* Colored pulse ring for game events (jackpot = gold, loss = red, etc.) */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: "fixed",
-          inset: 0,
-          pointerEvents: "none",
-          zIndex: 9999,
-          background:
-            "radial-gradient(ellipse at center, rgba(var(--pulse-color, 0,0,0), 0) 40%, rgba(var(--pulse-color, 0,0,0), 1) 95%)",
-          opacity: "calc(var(--pulse, 0) * 1)",
-          mixBlendMode: "screen",
-          transition: "opacity 90ms linear",
-        }}
-      />
+
 
 
 
