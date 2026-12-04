@@ -11,6 +11,8 @@ import cancelA from "@/assets/jsr-cancel.mp3.asset.json";
 import { freshArcadeChips, isLongSurge, targetOutcome, wagerBand, type TargetSurge } from "@/lib/arcade-chips";
 import { assetUrl } from "@/lib/asset-url";
 import { CabinetSprite, JackpotSparks, ReelFace } from "@/components/CabinetSprite";
+import { BossPortrait, CampaignMenu, CampaignForecast } from "@/components/CampaignPanels";
+import { CAMPAIGNS, CAMPAIGN_JACKPOT_RATE, CAMPAIGN_LOSS_RATE, FINAL_ROUND, INITIAL_STYLE, WAGER_BANDS, campaignMultiplier, campaignSpin, getEncounter, metCampaignGoal, nextEncounter, type CampaignId, type CampaignStyle, type HouseRule } from "@/lib/campaigns";
 import { BeatChallenge } from "@/components/BeatChallenge";
 import { MusicPlayer } from "@/components/MusicPlayer";
 
@@ -211,14 +213,7 @@ const HALLUCINATION_MIN_WAGER = 10;
 const STARTING_MONEY = 1000;
 
 // ---------- Bosses ----------
-type BossId =
-  | "devils_gambit"
-  | "last_reel"
-  | "chip_shop"
-  | "deathly_addiction"
-  | "defunct"
-  | "high_roller"
-  | "greedy_house";
+type BossId = HouseRule;
 interface Boss {
   id: BossId;
   name: string;
@@ -304,7 +299,7 @@ function useSfx() {
 }
 
 // ---------- Game phases ----------
-type Phase = "play" | "cleared" | "shop" | "lap" | "lost";
+type Phase = "play" | "cleared" | "shop" | "lap" | "lost" | "victory";
 
 interface RoundState {
   level: number;
@@ -313,10 +308,10 @@ interface RoundState {
   goal: number;
 }
 
-function newRound(level: number, money: number): RoundState {
+function newRound(level: number, money: number, campaign: CampaignId | null = null): RoundState {
   const lo = Math.min(level, 100);
   const hi = Math.min(level * 5 + 4, 100);
-  const multiplier = rng(lo, hi);
+  const multiplier = campaign ? campaignMultiplier(level) : rng(lo, hi);
   return {
     level,
     multiplier,
@@ -332,6 +327,15 @@ const FLAVOR = {
   bad:  ["MISS!", "OOF.", "WOMP WOMP", "skill issue", "the house wins", "RIP wallet"],
   miss: ["BANKRUPTCY INCOMING", "tragic.", "house always wins", "DEAD ON ARRIVAL", "L + ratio"],
 };
+function shuffle<T>(arr: readonly T[]) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
 function flavorPick<T>(arr: T[]): T { return arr[Math.floor(Math.random() * arr.length)]; }
 
 // ---------- Combo flyer animation ----------
@@ -380,12 +384,21 @@ export function GamePage() {
   const [shopEntryCredits, setShopEntryCredits] = useState<number | null>(null);
   const [strikeFlash, setStrikeFlash] = useState(0);
   const [phase, setPhase] = useState<Phase>("play");
+  const [campaign, setCampaign] = useState<CampaignId | null>(null);
+  const [showCampaignMenu, setShowCampaignMenu] = useState(false);
+  const [campaignStyle, setCampaignStyle] = useState(INITIAL_STYLE);
+  const [sacrificeChoices, setSacrificeChoices] = useState<AbilityId[]>([]);
+  const [loadout, setLoadout] = useState<AbilityId[]>([]);
+  const [deadlineLoss, setDeadlineLoss] = useState(false);
   const [round, setRound] = useState<RoundState>({
     level: 1,
     multiplier: 4,
     roundStartMoney: STARTING_MONEY,
     goal: Math.floor(STARTING_MONEY * (1 + 4 / 10)),
   });
+  const encounter = getEncounter(campaign, round.level);
+  const finaleFight = Boolean(campaign && round.level === FINAL_ROUND);
+  const forecast = campaign ? nextEncounter(campaign, round.level) : undefined;
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     if (!mounted) {
@@ -508,7 +521,7 @@ export function GamePage() {
     arcade: ReturnType<typeof freshArcadeChips>;
     finaleAvailableLevel: number; revived: boolean; savedSlot: typeof savedSlot;
     indiePicking: boolean; underverseReels: number; underverseTriggered: boolean;
-    mathAttemptsLeft: number;
+    mathAttemptsLeft: number; campaignStyle: CampaignStyle;
     label: string;
   }
   const [resetSnapshot, setResetSnapshot] = useState<ResetSnapshot | null>(null);
@@ -518,7 +531,8 @@ export function GamePage() {
   useEffect(() => {
     if (underverseTriggered) return;
     if (!usedSurges.includes("overwrite") || !usedSurges.includes("inkingmistake")) return;
-    if (disabledAbility === "overwrite" || disabledAbility === "inkingmistake") return;
+    if (encounter?.trial === "no_mythical" || disabledAbility === "overwrite" || disabledAbility === "inkingmistake") return;
+    if (encounter?.trial === "loadout" && (!loadout.includes("overwrite") || !loadout.includes("inkingmistake"))) return;
     const ownedBoth = (owned.includes("overwrite") || tempAbilities.includes("overwrite"))
       && (owned.includes("inkingmistake") || tempAbilities.includes("inkingmistake"));
     if (!ownedBoth) return;
@@ -527,7 +541,7 @@ export function GamePage() {
     triggerCombo(COMBOS.find(c => c.id === "underverse")!);
   // triggerCombo is stable enough; we only care about surge/owned changes
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [usedSurges, owned, tempAbilities, underverseTriggered, disabledAbility]);
+  }, [usedSurges, owned, tempAbilities, underverseTriggered, disabledAbility, encounter, loadout]);
 
   // ---------- Debug menu (ArrowUp x10 to enable, ArrowDown x10 to disable) ----------
   const [debugOpen, setDebugOpen] = useState(false);
@@ -564,7 +578,8 @@ export function GamePage() {
     if (debugLevel !== "") {
       const lvl = Math.max(1, Math.floor(Number(debugLevel) || 1));
       const baseMoney = debugMoney !== "" ? Math.max(0, Math.floor(Number(debugMoney) || 0)) : money;
-      setRound(newRound(lvl, baseMoney));
+      if (campaign) beginRound(lvl, baseMoney);
+      else setRound(newRound(lvl, baseMoney));
     }
     setDebugMoney(""); setDebugCredits(""); setDebugLevel("");
   };
@@ -584,8 +599,17 @@ export function GamePage() {
   }, [reelCount]);
 
 
+  const restriction = (id: AbilityId) => {
+    if (disabledAbility === id) return "DEFUNCT";
+    if (encounter?.trial === "no_mythical" && CHIP_BY_ID[id].rarity === "mythical") return "BENCHED";
+    if (encounter?.trial === "loadout" && !loadout.includes(id)) return "BENCHED";
+    return null;
+  };
   const has = (id: AbilityId) =>
-    (owned.includes(id) || tempAbilities.includes(id)) && disabledAbility !== id;
+    (owned.includes(id) || tempAbilities.includes(id)) && !restriction(id);
+  const picksRequired = Math.min(3, owned.length);
+  const readyForBoss = (encounter?.trial !== "sacrifice" || sacrificeChoices.length === 0 || disabledAbility !== null)
+    && (encounter?.trial !== "loadout" || loadout.length === picksRequired);
   const hasCombo = (c: Combo) => has(c.parts[0]) && has(c.parts[1]);
   const surgeUsed = (id: AbilityId) => {
     if (id === "hallucination") return hallucinationUses >= 2 || hallucinationActive;
@@ -599,6 +623,7 @@ export function GamePage() {
     return usedSurges.includes(id);
   };
   const bossActive = (id: BossId) => activeBosses.includes(id);
+  const bossRound = Boolean(encounter || activeBosses.length);
   const baseMinWager = bossActive("deathly_addiction") ? 300 : MIN_WAGER;
   const effMinWager = hallucinationActive ? Math.min(HALLUCINATION_MIN_WAGER, baseMinWager) : baseMinWager;
   const refreshCost = has("honk") && !arcade.honkUsed && shopEntryCredits !== null && shopEntryCredits <= 3 ? 1 : 2;
@@ -610,8 +635,10 @@ export function GamePage() {
     && (arcade.overtime || !bossActive("last_reel") || spinsThisRound < 10);
 
   function chipStatus(id: AbilityId) {
-    if (disabledAbility === id) return "DEFUNCT";
-    if (id === "lap") return arcade.lapUsed ? "USED THIS RUN" : "AT GOAL";
+    const locked = restriction(id);
+    if (locked) return locked;
+    if (id === "lap") return arcade.lapUsed ? "USED THIS RUN" : finaleFight ? "RESTING" : "AT GOAL";
+    if (id === "inkingmistake" && encounter?.trial === "loadout") return "HAND LOCKED";
     if (id === "strawberry") return arcade.berries === 3 ? "COLLECTED" : `${arcade.berries} / 3 BERRIES`;
     if (id === "bones") return `${arcade.bones} / 5 BONES`;
     if (id === "nohit" && arcade.winPair) return "NEXT WIN +30%";
@@ -631,7 +658,8 @@ export function GamePage() {
     return surgeUsed(id) ? "USED" : CHIP_BY_ID[id].kind === "surge" ? "SURGE" : "PASSIVE";
   }
 
-  const baseJackpotChance = round.level === 1 ? 0.2 : 0.1;
+  const baseJackpotChance = campaign ? CAMPAIGN_JACKPOT_RATE : round.level === 1 ? 0.2 : 0.1;
+  const baseLossRate = has("winitall") ? 5 : campaign ? CAMPAIGN_LOSS_RATE : 1.5;
 
   const progressBonus = useMemo(() => {
     const start = round.roundStartMoney;
@@ -650,7 +678,7 @@ export function GamePage() {
     0.01,
     Math.min(
       0.85,
-      baseJackpotChance + jackpotBoost / 100 + progressBonus + riskBonus - dgPenalty / 100,
+      baseJackpotChance + (has("ringer") ? jackpotBoost / 100 : 0) + progressBonus + riskBonus - dgPenalty / 100,
     ),
   );
 
@@ -660,14 +688,6 @@ export function GamePage() {
   }
 
   function rollShop() {
-    const shuffle = <T,>(arr: T[]) => {
-      const a = [...arr];
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
-      }
-      return a;
-    };
     const available = ABILITIES.filter(chip => !owned.includes(chip.id));
     const regular = shuffle(available.filter(chip => chip.rarity !== "mythical"));
     const guaranteedSurge = regular.find(chip => chip.kind === "surge");
@@ -740,13 +760,22 @@ export function GamePage() {
   }
 
   function nextRound() {
-    const nextLevel = round.level + 1;
-    const bosses = rollBossesFor(nextLevel);
-    let nr = newRound(nextLevel, money);
+    beginRound(round.level + 1, money);
+  }
+
+  function beginRound(nextLevel: number, balance: number) {
+    const event = getEncounter(campaign, nextLevel);
+    const bosses = campaign ? [...(event?.houseRules ?? [])] : rollBossesFor(nextLevel);
+    let nr = newRound(nextLevel, balance, campaign);
     if (bosses.includes("greedy_house")) {
       nr = { ...nr, goal: Math.floor(nr.goal * 1.25) };
     }
     setRound(nr);
+    setDeadlineLoss(false);
+    setCampaignStyle(INITIAL_STYLE);
+    setSacrificeChoices(event?.trial === "sacrifice" ? shuffle(owned).slice(0, 2) : []);
+    setLoadout(event?.trial === "loadout" && owned.length <= 3 ? owned : []);
+    if (event?.trial === "no_mythical") setAddedSlots(0);
     setSelectedShopChip(null);
     setShopEntryCredits(null);
     setResetSnapshot(null);
@@ -793,9 +822,9 @@ export function GamePage() {
     setUnderverseTriggered(false);
     setPhase("play");
 
-    if (bosses.length > 0) {
-      setShowBossBanner(true);
-      pushLog(`★ BOSS ROUND ${nextLevel}: ${bosses.map(b => bossById(b).name).join(" + ")}`, "bad");
+    setShowBossBanner(Boolean(event || bosses.length));
+    if (event || bosses.length) {
+      pushLog(`★ BOSS ROUND ${nextLevel} · ${event?.name ?? bosses.map(b => bossById(b).name).join(" + ")}`, "bad");
     } else {
       pushLog(`Round ${nextLevel} begins. Goal: ${fmt(nr.goal)}+`, "info");
     }
@@ -905,7 +934,7 @@ export function GamePage() {
       refractionLast,
       lastSpinPreMoney, lastSpinFinal: lastSpinFinal ? [...lastSpinFinal] : null, lastSpinWager,
       arcade, finaleAvailableLevel, revived, savedSlot, indiePicking,
-      underverseReels, underverseTriggered, mathAttemptsLeft,
+      underverseReels, underverseTriggered, mathAttemptsLeft, campaignStyle,
       label,
     });
   }
@@ -931,6 +960,7 @@ export function GamePage() {
     setUnderverseReels(s.underverseReels);
     setUnderverseTriggered(s.underverseTriggered);
     setMathAttemptsLeft(s.mathAttemptsLeft);
+    setCampaignStyle(s.campaignStyle);
     setFloater(null); setLastJackpot(null);
     pushLog(`RESET! Undid "${s.label}"`, "good");
     setFlavor({ id: Date.now(), text: "Maybe it's time", tier: "sick" });
@@ -1178,7 +1208,7 @@ export function GamePage() {
 
 
     } else {
-      let totalLoss = stake * (has("winitall") ? 5 : 1.5);
+      let totalLoss = stake * baseLossRate;
       if (nearMiss && has("ihatethis")) {
         totalLoss = 0;
         pushLog("I HATE THIS GAME! Near miss negated", "good");
@@ -1284,6 +1314,12 @@ export function GamePage() {
 
 
 
+    const trial = encounter?.trial;
+    const eventSpin = trial === "fresh_wagers" || trial === "rank"
+      ? campaignSpin(campaignStyle, stake, baseMoney, delta > 0, Boolean(opts?.isBite))
+      : null;
+    if (eventSpin) setCampaignStyle(eventSpin.style);
+
     if (!skipStacks) {
       const next = { ...arcade, readyAt: { ...arcade.readyAt } };
       const won = delta > 0;
@@ -1341,13 +1377,19 @@ export function GamePage() {
         delta += bonus;
         pushLog(bonus ? `ENCORE · +${fmt(bonus)}` : "ENCORE · No payout and no loss", bonus ? "good" : "info");
       }
-      newMoney = Math.round((baseMoney + delta) * 100) / 100;
-      setFloater({ id: Date.now(), amount: newMoney - baseMoney, kind: delta < 0 ? "bad" : "good" });
+
       if (next.overtime) {
         next.overtime = { ...next.overtime, remaining: next.overtime.remaining - 1, won: next.overtime.won || won };
       }
       setArcade(next);
     }
+
+    if (trial === "fresh_wagers" && eventSpin?.repeated && delta > 0) {
+      delta *= 0.75;
+      pushLog("FRESH MOVES · Repeated band cut the payout by 25%", "bad");
+    }
+    newMoney = Math.round((baseMoney + delta) * 100) / 100;
+    setFloater({ id: Date.now(), amount: newMoney - baseMoney, kind: delta < 0 ? "bad" : "good" });
 
     if (has("indiecross") && !skipStacks) {
       setIndiePicking(true);
@@ -1402,11 +1444,13 @@ export function GamePage() {
       }
       return;
     }
-    if (newMoney >= round.goal) {
+    const bands = eventSpin?.style.winningBands ?? campaignStyle.winningBands;
+    if (metCampaignGoal(newMoney, round.goal, trial, bands)) {
       clearRound(newMoney);
     } else if (bossActive("last_reel") && spinsThisRound + 1 >= 10 && !opts?.isBite) {
       // Used the final allowed spin without hitting goal — boss wins.
-      pushLog("LAST REEL: out of spins. The house wins", "bad");
+      setDeadlineLoss(true);
+      pushLog(trial === "rank" ? "P-RANK FAILED · Both targets are required" : "LAST REEL · Out of spins", "bad");
       setPhase("lost");
     }
   }
@@ -1433,6 +1477,14 @@ export function GamePage() {
   }
 
   function clearRound(balance: number) {
+    if (finaleFight) {
+      const reward = roundReward(balance) + rockAndStoneBonus(balance);
+      setCredits(c => c + reward);
+      setShopEntryCredits(credits);
+      setIndiePicking(false);
+      setPhase("victory");
+      return;
+    }
     if (has("lap") && !arcade.lapUsed) {
       setLapReward(roundReward(balance));
       setPhase("lap");
@@ -1464,7 +1516,7 @@ export function GamePage() {
   // ----- Surge activation -----
   function activateSurge(id: AbilityId) {
     if (!has(id) || surgeUsed(id) || spinLock.current || phase !== "play" || indiePicking || bitingMode) return;
-    if (id === "lap") return;
+    if (id === "lap" || (id === "inkingmistake" && encounter?.trial === "loadout")) return;
     if (id === "quantum") {
       captureSnapshot("Quantum Immortality");
       setQuantumArmed(true);
@@ -1575,7 +1627,7 @@ export function GamePage() {
     // Pool: any ability not already owned and not already temp
     const pool = ABILITIES
       .map(a => a.id)
-      .filter(id => id !== "inkingmistake" && !owned.includes(id) && !tempAbilities.includes(id));
+      .filter(id => id !== "inkingmistake" && !owned.includes(id) && !tempAbilities.includes(id) && !restriction(id));
     if (pool.length === 0) {
       pushLog("Inking Mistake: every chip is already yours", "info");
       setShowInkingDyes(false);
@@ -1711,14 +1763,22 @@ export function GamePage() {
     return Math.max(0, Math.min(100, ((money - start) / goalDelta) * 100));
   }, [money, round]);
 
-  function resetRun() {
+  function resetRun(mode: CampaignId | null = campaign) {
+    if (transitionTimer.current !== null) clearTimeout(transitionTimer.current);
+    setShopEntryCredits(null);
+    setCampaign(mode);
+    setShowCampaignMenu(false);
+    setCampaignStyle(INITIAL_STYLE);
+    setSacrificeChoices([]);
+    setLoadout([]);
+    setDeadlineLoss(false);
     setMoney(STARTING_MONEY);
     setCredits(0);
     setWager(MIN_WAGER);
     setReels([0, 0, 0]);
     setSpinning(false);
     setPhase("play");
-    setRound(newRound(1, STARTING_MONEY));
+    setRound(newRound(1, STARTING_MONEY, mode));
     setOwned([]);
     setShop([]);
     setJackpotBoost(0);
@@ -1771,10 +1831,20 @@ export function GamePage() {
     setFlavor(null);
     setLastJackpot(null);
 
-    setLog([{ id: Date.now(), text: "New run · Pull the lever", kind: "info" }]);
+    setLog([{ id: Date.now(), text: mode ? CAMPAIGNS[mode].name + " · Round 1" : "New run · Pull the lever", kind: "info" }]);
 
 
 
+  }
+
+  function continueEndless() {
+    setCampaign(null);
+    setActiveBosses([]);
+    setDisabledAbility(null);
+    setLoadout([]);
+    setCampaignStyle(INITIAL_STYLE);
+    rollShop();
+    setPhase("shop");
   }
 
   return (
@@ -1785,6 +1855,10 @@ export function GamePage() {
         <div className="marquee-lights h-2 w-48" />
         <h1 className="text-2xl md:text-4xl neon-text-yellow tracking-widest">JACKPOT LEVERS</h1>
         <div className="marquee-lights h-2 w-48" />
+        {campaign && <div className="campaign-tag">{CAMPAIGNS[campaign].name} · {round.level}/{FINAL_ROUND}</div>}
+        {phase === "play" && !showBossBanner && round.level === 1 && spinsThisRound === 0 && (
+          <button className="pixel-btn px-3 py-2 text-[10px]" onClick={() => setShowCampaignMenu(true)}>Campaigns</button>
+        )}
       </header>
 
       {/* Book of Chems — fixed top-right */}
@@ -1804,7 +1878,7 @@ export function GamePage() {
               <Stat label="Money" value={fmt(money)} klass="neon-text-green" bumpKey={coinPop} />
               <Stat label="Wager" value={fmt(wager)} klass="neon-text-yellow" />
               <Stat label="Goal" value={fmt(round.goal)} klass="neon-text-pink" />
-              <Stat label="Round" value={`${round.level}${activeBosses.length ? " ★BOSS" : ""}  (x${round.multiplier})`} klass={activeBosses.length ? "neon-text-red" : "neon-text-cyan"} />
+              <Stat label="Round" value={`${round.level}${bossRound ? " ★BOSS" : ""}  (x${round.multiplier})`} klass={bossRound ? "neon-text-red" : "neon-text-cyan"} />
               <Stat label="Credits" value={String(credits)} klass="neon-text-yellow" />
               <Stat label="Lives" value={`${extraLives}/3${has("determination") && !revived ? "+D" : ""}`} klass="neon-text-purple" />
             </div>
@@ -1817,7 +1891,30 @@ export function GamePage() {
                 />
               </div>
             </div>
-            {activeBosses.length > 0 && (
+            {encounter && (
+              <div className="campaign-hud mt-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="font-pixel text-xs neon-text-yellow">{encounter.name}</div>
+                  {bossActive("last_reel") && <span className="font-display text-lg neon-text-yellow">{Math.max(0, 10 - spinsThisRound)} / 10 spins left</span>}
+                </div>
+                <p className="font-display text-lg">{encounter.rule}</p>
+                {encounter.trial === "rank" && (
+                  <div role="status" className="font-display text-base">
+                    <p>{money >= round.goal ? "✓ Cash goal reached" : `${fmt(round.goal - money)} to the cash goal`}</p>
+                    <p>Winning bands · {WAGER_BANDS.map((band, index) => `${campaignStyle.winningBands & (1 << index) ? "✓ " : ""}${band}`).join(" · ")}</p>
+                  </div>
+                )}
+                {encounter.trial === "fresh_wagers" && (
+                  <p className="font-display text-base">Previous band · {campaignStyle.lastBand ? WAGER_BANDS[Math.log2(campaignStyle.lastBand)] : "None"}</p>
+                )}
+                {(encounter.trial === "rank" || encounter.trial === "fresh_wagers") && (
+                  <p className="font-display text-base neon-text-cyan">Current wager · {WAGER_BANDS[Math.log2(wagerBand(wager, money))]}</p>
+                )}
+                {encounter.trial === "sacrifice" && disabledAbility && <p className="font-display text-base neon-text-purple">Sacrificed · {CHIP_BY_ID[disabledAbility].name}</p>}
+              </div>
+            )}
+            {!encounter && forecast && <div className="campaign-tag mt-3">Round {forecast.round} · {forecast.name}</div>}
+            {!encounter && activeBosses.length > 0 && (
               <div className="mt-3 rounded-sm border-4 p-3" style={{ borderColor: "var(--neon-red)", background: "color-mix(in srgb, var(--neon-red) 12%, var(--jl-secondary))" }}>
                 <div className="font-pixel text-sm neon-text-red flex items-center gap-2">
                   ★ BOSS ROUND
@@ -2032,6 +2129,12 @@ export function GamePage() {
                 </button>
               </div>
 
+              {campaign && (
+                <p className="mt-2 font-display text-sm text-muted-foreground">
+                  Standard miss · {fmt(wager * baseLossRate * (bossActive("high_roller") ? 1.25 : 1))} before chip protection
+                </p>
+              )}
+
               {has("minceraft") && phase === "play" && (
                 <div className="mt-4">
                   <div className="font-display text-sm text-muted-foreground">
@@ -2116,10 +2219,11 @@ export function GamePage() {
                   const a = ABILITIES.find(x => x.id === id)!;
                   const isSurge = a.kind === "surge";
                   const used = surgeUsed(id);
-                  const isDisabled = disabledAbility === id;
+                  const isDisabled = Boolean(restriction(id));
                   const canActivate = isSurge && id !== "lap" && !used && !isDisabled && !spinning && phase === "play"
                     && !indiePicking && !bitingMode && (id !== "bite" || lastSpinFinal !== null)
-                    && (id !== "reset" || resetSnapshot !== null);
+                    && (id !== "reset" || resetSnapshot !== null)
+                    && (id !== "inkingmistake" || encounter?.trial !== "loadout");
                   const status = chipStatus(id);
                   return (
                     <div key={id} className="text-center">
@@ -2352,7 +2456,10 @@ export function GamePage() {
                 Credits: <span className="neon-text-yellow">{credits}</span>
               </div>
             </div>
-            {shop.length === 0 ? (
+            {forecast && <CampaignForecast encounter={forecast} />}
+            {bossActive("chip_shop") ? (
+              <p className="font-display text-lg">The trading post is closed · Keep your credits for the next shop</p>
+            ) : shop.length === 0 ? (
               <p className="font-display text-lg text-muted-foreground">Shop empty · Refresh or continue</p>
             ) : (
               <>
@@ -2439,9 +2546,9 @@ export function GamePage() {
               </>
             )}
             <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <button className="pixel-btn px-4 py-3 text-sm" onClick={refreshShop} disabled={credits < refreshCost || bossActive("chip_shop")}>
+              {!bossActive("chip_shop") && <button className="pixel-btn px-4 py-3 text-sm" onClick={refreshShop} disabled={credits < refreshCost}>
                 Refresh ({refreshCost}¢)
-              </button>
+              </button>}
               <button
                 className="pixel-btn px-4 py-3 text-sm"
                 style={{ background: "var(--neon-green)", color: "black" }}
@@ -2487,27 +2594,73 @@ export function GamePage() {
         </Overlay>
       )}
 
+      {showCampaignMenu && (
+        <Overlay onClose={() => setShowCampaignMenu(false)}>
+          <CampaignMenu onStart={resetRun} onClose={() => setShowCampaignMenu(false)} />
+        </Overlay>
+      )}
+
+      {phase === "victory" && campaign && (
+        <Overlay>
+          <div className="pixel-panel animate-panel-in mx-auto w-full max-w-md p-5 text-center">
+            <BossPortrait id={campaign} featured className="mx-auto mb-3" />
+            <h2 className="font-pixel text-lg neon-text-yellow">CAMPAIGN CLEARED</h2>
+            <p className="my-3 font-display text-xl">{CAMPAIGNS[campaign].name} · {fmt(money)} in the bank</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button className="pixel-btn p-3 text-xs" onClick={continueEndless}>Continue in Endless</button>
+              <button className="pixel-btn p-3 text-xs" onClick={() => setShowCampaignMenu(true)}>Campaigns</button>
+            </div>
+          </div>
+        </Overlay>
+      )}
+
       {phase === "lost" && (
         <Overlay>
           <div className="pixel-panel animate-panel-in animate-shake mx-auto w-full max-w-md rounded-md p-6 text-center">
-            <h2 className="text-2xl neon-text-red">BANKRUPT</h2>
+            <h2 className="text-2xl neon-text-red">{deadlineLoss ? "OUT OF SPINS" : "BANKRUPT"}</h2>
             <p className="font-display mt-2 text-lg">You made it to round {round.level}</p>
-            <button className="pixel-btn mt-5 px-5 py-3" onClick={resetRun}>New Run</button>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button className="pixel-btn px-5 py-3" onClick={() => resetRun()}>{campaign ? "Retry Campaign" : "New Run"}</button>
+              <button className="pixel-btn px-5 py-3" onClick={() => setShowCampaignMenu(true)}>Campaigns</button>
+            </div>
           </div>
         </Overlay>
       )}
 
       {/* Boss-round intro banner */}
-      {showBossBanner && activeBosses.length > 0 && (
+      {showBossBanner && (encounter || activeBosses.length > 0) && (
         <Overlay>
           <div className="pixel-panel animate-panel-in animate-shake mx-auto w-full max-w-lg rounded-md p-6 text-center" style={{ borderColor: "var(--neon-red)" }}>
             <div className="marquee-lights mx-auto h-2 w-40" />
-            <h2 className="mt-3 text-2xl neon-text-red">★ BOSS ROUND {round.level} ★</h2>
-            <p className="font-display mt-1 text-base text-muted-foreground">
-              The house plays dirty this round
-            </p>
+            {campaign && finaleFight && <BossPortrait id={campaign} featured className="mx-auto mt-4" />}
+            <h2 className="mt-3 font-pixel text-base leading-relaxed neon-text-red">
+              {campaign && finaleFight ? CAMPAIGNS[campaign].boss : encounter?.name ?? `★ BOSS ROUND ${round.level} ★`}
+            </h2>
+            {encounter && <p className="mt-3 font-display text-lg">{encounter.rule}</p>}
+            {encounter?.trial === "sacrifice" && sacrificeChoices.length > 0 && (
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {sacrificeChoices.map(id => <button key={id} className="pixel-btn p-2 text-[10px]" aria-pressed={disabledAbility === id}
+                  onClick={() => setDisabledAbility(id)}>{CHIP_BY_ID[id].name}</button>)}
+              </div>
+            )}
+            {encounter?.trial === "loadout" && owned.length <= 3 && (
+              <p className="mt-2 font-display text-base text-muted-foreground">
+                {owned.length ? `In your hand · ${owned.map(id => CHIP_BY_ID[id].name).join(" · ")}` : "Play the final hand with the reels alone"}
+              </p>
+            )}
+            {encounter?.trial === "loadout" && owned.length > 3 && (
+              <>
+                <p className="my-2 font-display text-lg">{loadout.length} / {picksRequired} selected</p>
+                <div className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto px-1 py-2">
+                  {owned.map(id => <button key={id} className="pixel-btn p-2 text-[10px]" aria-pressed={loadout.includes(id)}
+                    disabled={loadout.length === picksRequired && !loadout.includes(id)}
+                    onClick={() => setLoadout(picks => picks.includes(id) ? picks.filter(chip => chip !== id) : [...picks, id])}
+                  >{CHIP_BY_ID[id].name}</button>)}
+                </div>
+              </>
+            )}
             <div className="mt-4 flex flex-col gap-3">
-              {activeBosses.map(bid => {
+              {!encounter && activeBosses.map(bid => {
                 const b = bossById(bid);
                 return (
                   <div key={bid} className="rounded-sm border-4 border-border p-3 text-left" style={{ background: "var(--jl-secondary)" }}>
@@ -2522,7 +2675,7 @@ export function GamePage() {
                 );
               })}
             </div>
-            {activeBosses.length > 1 && (
+            {!encounter && activeBosses.length > 1 && (
               <p className="font-display mt-3 text-sm neon-text-pink">
                 Round {round.level} ≥ 20 — stacked bosses!
               </p>
@@ -2530,7 +2683,11 @@ export function GamePage() {
             <button
               className="pixel-btn mt-5 px-5 py-3"
               style={{ background: "var(--neon-red)", color: "white" }}
-              onClick={() => setShowBossBanner(false)}
+              disabled={!readyForBoss}
+              onClick={() => {
+                if (encounter?.trial === "loadout" && !loadout.includes("winnerstayson")) setAddedSlots(0);
+                setShowBossBanner(false);
+              }}
             >
               FACE THE HOUSE
             </button>

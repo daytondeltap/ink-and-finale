@@ -605,3 +605,31 @@ body {
   }
   .chip-hover:hover, .chip-selected { translate: none; }
 }
+
+.campaign-card, .campaign-hud {
+  border: 2px solid #735964;
+  background: #241c28;
+  padding: 10px 12px;
+}
+.campaign-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top-width: 4px;
+}
+.campaign-tag {
+  font: 1rem "VT323", monospace;
+  color: var(--neon-yellow);
+}
+.boss-portrait {
+  width: 64px;
+  height: auto;
+  flex: none;
+  image-rendering: pixelated;
+}
+.boss-portrait-featured { width: 120px; }
+.pixel-btn[aria-pressed="true"] {
+  background: var(--neon-cyan);
+  color: #15111b;
+  border-color: #4e716f;
+}
